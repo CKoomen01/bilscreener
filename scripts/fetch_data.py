@@ -86,6 +86,12 @@ def utenfor(d: dict) -> bool:
     return bool(la and lo) and (not (57.9 <= la <= 62.75 and 4.3 <= lo <= 12.95) or (la > 62.25 and lo < 9))
 
 
+def firma(navn) -> str | None:
+    """Firmanavn uten e-post og telefon, som noen forhandlere skriver inn der."""
+    navn = re.sub(r"\S+@\S+|(?:\+47 ?)?\b(?:\d ?){8}\b", " ", navn or "")
+    return re.sub(r"\s+", " ", navn).strip(" -,|/")[:60] or None
+
+
 def fakta(d: dict, fylke: str) -> dict | None:
     """Feltene vi beholder fra et søketreff. Tittel og modellspesifikasjon leses, men lagres ikke."""
     mk, y = (d.get("make") or "").strip(), d.get("year")
@@ -103,7 +109,7 @@ def fakta(d: dict, fylke: str) -> dict | None:
         "fu": FUEL.get((d.get("fuel") or "").lower(), "A"), "g": {"Automat": "A", "Manuell": "M"}.get(d.get("transmission") or ""),
         "fy": fylke, "loc": d.get("location") or None, "la": round(c["lat"], plass) if c.get("lat") else None,
         "lo": round(c["lon"], plass) if c.get("lon") else None, "sg": SELGER.get(d.get("dealer_segment") or "", "F"),
-        "org": None if privat else (d.get("organisation_name") or "")[:60] or None, "w": d.get("warranty_duration") or None,
+        "org": None if privat else firma(d.get("organisation_name")), "w": d.get("warranty_duration") or None,
         "r": d.get("driving_range") or None, "img": bilde[len(egen):] if bilde.startswith(egen) else bilde or None,
     }
     if ts:

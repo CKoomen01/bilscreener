@@ -67,6 +67,10 @@ class Logg(unittest.TestCase):
             self.assertNotIn(x, rå)
         self.assertEqual((logg["1"]["la"], logg["1"]["lo"]), (58.46, 8.77), "private plasseres omtrentlig")
 
+    def test_firmanavn_uten_kontaktinfo(self):
+        for inn, ut in (("Bil AS post@bil.no 41 51 37 14", "Bil AS"), ("post@bil.no 41513714", None), ("Bil 2000 AS", "Bil 2000 AS"), (None, None)):
+            self.assertEqual(fd.firma(inn), ut)
+
     def test_ingen_avtrykk_uten_nokkel(self):
         logg = {}
         fd.oppdater(logg, funn(doc(1, regno=REG)), {"Agder"}, D1)
