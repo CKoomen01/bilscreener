@@ -62,3 +62,36 @@ export function yearStep(c, cars) {
   const a = at(c.y), b = at(c.y - 1);
   return a.length >= 5 && b.length >= 5 ? { diff: median(a) - median(b), n: a.length, m: b.length } : null;
 }
+
+/** Verdifall over tre år, lest av dagens annonsepriser for eldre årsmodeller av samme modell. null når det er under fem biler av en av dem. */
+export function depreciation(c, cars) {
+  if (c.ex || c.level?.sus || !c.p || !c.md || !c.g) return null;
+  const at = y => cars.filter(o => o.mk === c.mk && o.md === c.md && o.fu === c.fu && o.g === c.g && o.y === y && !o.ex && !o.status && !o.level?.sus && o.p);
+  const a = at(c.y);
+  if (a.length < 5) return null;
+  for (const gap of [3, 2, 4]) {
+    const b = at(c.y - gap);
+    if (b.length < 5) continue;
+    const ratio = Math.min(1, (median(b.map(o => o.p)) / median(a.map(o => o.p))) ** (3 / gap)), km = l => median(l.map(o => o.km).filter(v => v != null));
+    return { loss: c.p * (1 - ratio), ratio, gap, year: c.y - gap, n: a.length, m: b.length, kmGap: ((km(b) - km(a)) * 3) / gap };
+  }
+  return null;
+}
+
+/** Annuitetslån: terminbeløp, renter de første månedene og restgjeld. Gebyrer er ikke med. */
+export function loan(price, P, months = 36) {
+  const debt = price * (1 - P.equity / 100), n = Math.round(P.years * 12), r = P.rate / 1200;
+  if (!P.loan || debt <= 0 || n < 1) return null;
+  const pay = r ? (debt * r) / (1 - (1 + r) ** -n) : debt / n;
+  let left = debt, interest = 0;
+  for (let i = 0; i < Math.min(months, n); i++) { const x = left * r; interest += x; left -= pay - x; }
+  return { debt, pay, interest, left: Math.max(0, left) };
+}
+
+/** Hva bilen koster å eie i tre år: bruk, verdifall og renter. Avdrag er ikke en kostnad, for de betaler ned på bilen. */
+export function owning(c, cost, cars, P) {
+  const d = depreciation(c, cars), l = loan(c.p, P);
+  if (!cost || !d) return { d, l, total: null };
+  const total = cost.total * 3 + d.loss + (l?.interest || 0);
+  return { d, l, total, month: total / 36 };
+}

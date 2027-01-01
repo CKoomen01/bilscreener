@@ -264,6 +264,26 @@ class Hele(unittest.TestCase):
         self.assertEqual((self.rot / "cache/state/log.json.gz").read_bytes(), b"tull")
 
 
+class Forskjeller(unittest.TestCase):
+    def bil(self, i, **k):
+        return {"id": i, "mk": "Skoda", "md": "Octavia", "fu": "D", "g": "A", "y": 2020, "km": 100_000, "p": 200_000, "wd": "4", "level": {"lvl": "billig"}, **k}
+
+    def test_utstyr_motor_og_hjuldrift(self):
+        full = ["Hengerfeste", "Ryggekamera", "Bluetooth", "Isofix", "ABS-bremser"]
+        cars = [self.bil("1", wd="F")] + [self.bil(str(n)) for n in range(2, 8)]
+        det = {c["id"]: {"hk": 150, "eq": full} for c in cars}
+        det["1"] = {"hk": 110, "eq": ["Bluetooth", "Isofix", "ABS-bremser", "Skinnseter", "Radio FM"]}
+        r = vurdering.forskjeller(cars, det)["1"]
+        self.assertEqual(r, {"hk": [150, 6], "awd": [100, 6], "eq": 6, "mis": ["krok", "kamera"], "ext": ["skinn"]})
+        det["1"]["eq"] = ["Bluetooth"]
+        self.assertNotIn("mis", vurdering.forskjeller(cars, det)["1"], "nesten tom utstyrsliste betyr ukjent")
+
+    def test_for_faa_eller_ikke_lest(self):
+        cars = [self.bil(str(n)) for n in range(1, 6)]
+        self.assertEqual(vurdering.forskjeller(cars, {c["id"]: {"hk": 150} for c in cars}), {}, "fire lignende er for få")
+        self.assertEqual(vurdering.forskjeller(cars + [self.bil("9")], {}), {})
+
+
 class Uke(unittest.TestCase):
     def test_sondag_og_sju_dager(self):
         self.assertEqual([uke.siste_sondag(d) for d in ("2027-01-01", "2027-01-03", "2027-01-09")], ["2026-12-27", "2027-01-03", "2027-01-03"])

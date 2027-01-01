@@ -234,7 +234,7 @@ def vurder(logg: dict, det: dict) -> list[dict]:
     for i, e in logg.items():
         e.pop("level", None)
         if not e.get("st") and e.get("pr") and not i_utlandet(det.get(i)):
-            aktive.append({**{k: e.get(k) for k in ("mk", "md", "y", "km", "fu", "g", "dup")}, "p": e["pr"][-1][1],
+            aktive.append({**{k: e.get(k) for k in ("mk", "md", "y", "km", "fu", "g", "dup", "wd")}, "p": e["pr"][-1][1],
                            "ex": e.get("ex") or (det.get(i) or {}).get("ex"), "id": i})
     vurdering.sett_nivaa(aktive)
     for c in aktive:
@@ -383,7 +383,7 @@ def main(argv=None) -> int:
         gammel = uke.pluss(dag, -BORTE_DAGER)
         det = {i: d for i, d in det.items() if i in logg and (not logg[i].get("st") or logg[i]["gone"] >= gammel)}
 
-    vurder(logg, det)
+    vurderte = vurder(logg, det)
     fullstendig = set.intersection(*(set(dager.get(f, [])) for f in FYLKER))
     alle_dager = {d for f in FYLKER for d in dager.get(f, [])}
     start = min(alle_dager) if alle_dager else None
@@ -407,10 +407,13 @@ def main(argv=None) -> int:
     borte = sorted(((i, e) for i, e in logg.items() if e.get("st") and not e.get("dup") and e.get("pr") and e["gone"] >= grense and not i_utlandet(det.get(i))), key=lambda x: x[1]["gone"], reverse=True)
     skriv(ut / "cars.json", tabell(aktive, det, andre, COLS))
     skriv(ut / "gone.json", tabell(borte, det, {}, COLS + ["gd", "days"]))
+    ref = vurdering.forskjeller(vurderte, det)
     biter = defaultdict(dict)
     for i, _ in aktive + borte:
         if i in det:
             biter[i[-2:]][i] = {k: v for k, v in det[i].items() if k != "ex"}
+            if i in ref:
+                biter[i[-2:]][i]["ref"] = ref[i]
     for k in range(100):
         skriv(ut / "det" / f"{k:02}.json", biter.get(f"{k:02}", {}))
     skriv(ut / "weeks.json", uker)

@@ -12,6 +12,7 @@ import Trends from "./components/Trends.jsx";
 import Gone from "./components/Gone.jsx";
 import Saved from "./components/Saved.jsx";
 import Compare from "./components/Compare.jsx";
+import Route from "./components/Route.jsx";
 import Weekly from "./components/Weekly.jsx";
 import Profile from "./components/Profile.jsx";
 import { Join } from "./components/Shared.jsx";
@@ -20,7 +21,7 @@ import Chat from "./components/Chat.jsx";
 import Settings from "./components/Settings.jsx";
 
 const TABS = [["forside", "Forside"], ["ukens", "Ukens"], ["biler", "Biler"], ["kart", "Kart"], ["modeller", "Modeller"], ["utvikling", "Utvikling"], ["borte", "Borte"], ["lagret", "Lagret"]];
-const VIEW = { forside: Front, ukens: Weekly, biler: Cars, kart: Cars, modeller: Models, utvikling: Trends, borte: Gone, lagret: Saved, sammenlign: Compare };
+const VIEW = { forside: Front, ukens: Weekly, biler: Cars, kart: Cars, modeller: Models, utvikling: Trends, borte: Gone, lagret: Saved, sammenlign: Compare, rute: Route };
 
 // Adressen er #fane eller #fane/finnkode, så tilbakeknappen og bokmerker virker
 const readHash = () => {
@@ -95,7 +96,7 @@ export default function App() {
 
   const View = VIEW[tab], car = id && byId.get(id);
   const front = d.cars && (tab === "forside" || (tab === "ukens" && d.weeks?.length));
-  const navTab = tab === "sammenlign" ? "lagret" : tab;
+  const navTab = tab === "sammenlign" || tab === "rute" ? "lagret" : tab;
   return (
     <AppCtx.Provider value={ctx}>
       <a className="hopp" href="#innhold" onClick={e => { e.preventDefault(); document.getElementById("innhold").focus(); }}>Hopp til innholdet</a>

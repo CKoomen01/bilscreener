@@ -175,3 +175,8 @@ dialog { border: 0; padding: 0; color: inherit; background: var(--papir); max-wi
 .under { margin-bottom: 12px; font-size: 15px; }
 .beskjed { border-left: 6px solid var(--gul); background: var(--flate-2); padding: 14px 18px; max-width: 90ch; }
 .tittel + .kortliste { margin-top: 28px; }
+.eie { margin: 26px 0 18px; } .eie .liten-tittel { margin-bottom: 8px; }
+.grunner.pris li.ned::before { content: "↓"; color: var(--billig); } .grunner.pris li.opp::before { content: "↑"; color: var(--dyr); }
+.sjekk { border: 0; padding: 0; margin: 22px 0 0; min-width: 0; } .sjekk legend { font: 700 21px/1.2 var(--tittel); padding: 0 0 6px; } .sjekk > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; border-top: 1px solid var(--linje); padding: 9px 0; }
+.sjekk label { display: grid; grid-template-columns: 20px 1fr; gap: 12px; align-items: start; cursor: pointer; font-size: 16px; flex: 1 1 380px; } .sjekk input { width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; padding: 0; accent-color: var(--blekk); } .sjekk input:checked + span { color: var(--graa); }
+.stopp { list-style: none; padding: 0; margin: 0 0 22px; } .stopp li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: center; border-top: 1px solid var(--linje); padding: 12px 0; } .stopp li > span { font: 700 22px/1 var(--tittel); color: var(--graa); } .stopp small { display: block; color: var(--graa); font-size: 14px; }

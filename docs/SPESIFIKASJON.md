@@ -25,6 +25,14 @@ Samme merke, modell, drivstoff og girkasse, årsmodell ±1 og km innenfor ±25 %
 ## Kjøreprofil
 Regner ut hva bilen koster å bruke. Påvirker aldri merket, sorteringen eller e-posten.
 
+Eierkostnad over tre år = bruk + verdifall + eventuelle renter. Avdrag er ikke en kostnad. Verdifallet er forholdet mellom medianprisen for bilens årsmodell og en som er tre år eldre (ellers to eller fire, regnet om til tre), med minst fem biler av hver. Finnes de ikke, vises ingen eierkostnad.
+
+## Hvorfor er den billig?
+`forskjeller()` i `scripts/vurdering.py` regner ut referansen fra de lignende bilene, og `src/lib/forklar.js` lager teksten. Minst fem av de lignende må ha opplysningen. En utstyrsliste med under fem punkter regnes som ukjent. Forklaringen påvirker aldri merket. Nøklene i `UTSTYR` og `EQUIP` skal være like, og en test passer på det.
+
+## Kjøpssjekk og visningsrute
+Lagres bare i nettleseren (`bil.sjekk`, `bil.rute`) og deles ikke i felles liste. Ruten har høyst ni biler, og rekkefølgen er regnet i luftlinje.
+
 ## Filer i `public/data/`
 Datoer er `YYYY-MM-DD` i norsk tid, eller dagnummer (dager siden 2020-01-01) i tabellene.
 
@@ -34,7 +42,7 @@ Datoer er `YYYY-MM-DD` i norsk tid, eller dagnummer (dager siden 2020-01-01) i t
   - `fu`: `B D E HB HD PB PD H2 A`. `g`: `A M`. `bo`: `S V K5 K3 Se F C Ca P Ka A`. `wd`: `4 F R`. `sg`: `P` privat, `M` merkeforhandler, `F` annen forhandler. `fy`: plass i fylkeslisten.
   - `diff` i promille. `pr`: prishistorikk `[[dag, pris], …]`, bare når prisen er endret. `rl`: `[dag ut, dag borte, siste pris]` for forrige annonse. `also`: andre annonser for samme bil. `miss`: ikke funnet i siste innhenting.
 - `gone.json`: samme format, annonser som er borte siste 60 dager, pluss `gd` (dag borte) og `days` (dager ute).
-- `det/<to siste siffer i id>.json`: `{id: {hk, kg, color, seats, doors, trailer, boot, kwh, eu, reg1, owners, omreg, cls, country, eq: [...], ord: [...]}}`.
+- `det/<to siste siffer i id>.json`: `{id: {hk, kg, color, seats, doors, trailer, boot, kwh, eu, reg1, owners, omreg, cls, country, eq: [...], ord: [...], ref}}`. `ref` = `{hk: [median, antall], awd: [prosent med firehjulsdrift, antall], eq: antall med utstyrsliste, mis: [utstyr som mangler], ext: [utstyr få andre har]}`.
 - `weeks.json`: ukens utgaver, nyeste først. Lages én gang og endres ikke.
 - `trends.json`: `{dates, series: {"<fylke|*>|<drivstoffgruppe|*>": {n, new, gone, cuts}}}`. `null` før `start` og i hull.
 - `market.json`: bensin og diesel (SSB 09654), strøm (NO1, NO2, NO5), registrerte personbiler per drivstoff i de ti fylkene (SSB 07849).

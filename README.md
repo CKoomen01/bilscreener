@@ -3,10 +3,12 @@
 Oversikt over bruktbiler til salgs på Finn i Rogaland, Agder, Vestland, Oslo, Akershus, Østfold, Buskerud, Vestfold, Telemark og Innlandet: https://ckoomen01.github.io/bilscreener/
 
 - Alle fylkene stiller likt, og ingenting er filtrert fra start.
-- Hver bil merkes Billig, Normal eller Dyr mot lignende biler som ligger ute nå: samme merke, modell, drivstoff og girkasse, høyst ett årsmodell unna og innenfor ±25 % på kilometer. Grensene er 8 % under og over medianen. Med færre enn fem lignende settes ikke noe merke, og kriteriene utvides aldri.
+- Hver bil merkes Billig, Normal eller Dyr mot lignende biler som ligger ute nå: samme merke, modell, drivstoff og girkasse, høyst én årsmodell unna og innenfor ±25 % på kilometer. Grensene er 8 % under og over medianen. Med færre enn fem lignende settes ikke noe merke, og kriteriene utvides aldri.
 - Nye biler, auksjon, leasing og biler med skade vises, men holdes utenfor sammenligningen.
 - En pris mer enn halvparten under lignende biler gir et varsel om feil eller svindel, ikke merket Billig.
-- Kjøreprofilen viser hva en bil koster å bruke. Den påvirker ikke prisnivået.
+- Kjøreprofilen viser hva en bil koster å bruke og å eie i tre år. Den påvirker ikke prisnivået.
+- «Hvorfor er den billig?» viser hva som skiller bilen fra de lignende: motor, hjuldrift, km, årsmodell, utstyr og selger.
+- Lagrede biler får en kjøpssjekk og kan settes sammen til en visningsrute i Google Maps.
 
 ## Datakilder
 

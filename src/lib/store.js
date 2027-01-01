@@ -26,7 +26,7 @@ const pick = (o, keys) => o && Object.fromEntries(keys.filter(k => o[k] != null)
 const isId = x => /^\d{5,12}$/.test(x);
 
 // Kjøreprofilen viser bare hva bilen koster å bruke. Den påvirker ikke prisvurderingen.
-export const DEFAULT_PROFILE = { kmYear: 15000, highway: 50, sbTrips: 6, homeCharge: true, homeShare: 85, zone: "NO2", tariff: "spot", tollMonth: 40 };
+export const DEFAULT_PROFILE = { kmYear: 15000, highway: 50, sbTrips: 6, homeCharge: true, homeShare: 85, zone: "NO2", tariff: "spot", tollMonth: 40, loan: false, equity: 35, rate: 7, years: 5 };
 // null = hentes fra datakildene
 export const DEFAULT_COSTS = { bensin: null, diesel: null, spot: null, grid: 0.55, fastCharge: 4.9, tripFossil: 330, tripEl: 190, tollFossil: 30, tollEl: 12, insBase: 3500, insPct: 1.6, tiresKm: 0.15 };
 
@@ -40,6 +40,8 @@ export const votesStore = createStore("bil.stemmer", {}); // { finnkode: "ja" | 
 export const sharedStore = createStore("bil.felles", { code: "", slot: "", name: "" });
 export const compareStore = createStore("bil.sammenlign", []);
 export const questionsStore = createStore("bil.sporsmal", {});
+export const checkStore = createStore("bil.sjekk", {}); // { finnkode: [punkter som er krysset av] }
+export const routeStore = createStore("bil.rute", { from: "stavanger", back: true, off: [], order: [] });
 export const budgetStore = createStore("bil.budsjett", 250000);
 
 // Ingenting er valgt fra start

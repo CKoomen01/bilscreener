@@ -4,10 +4,11 @@ import { BODY, EX, FUEL, GEAR, MIN_LIKE, SELLER, WD, median, peers } from "../li
 import { daysOut } from "../lib/more.js";
 import { date, dateY, daysBetween, km, kr, num, plural, today } from "../lib/format.js";
 import { CarImg, Dialog, Ext, Level, SaveButton, facts, place } from "./ui.jsx";
-import { Bargain, Cost, Questions, Relist, Vote } from "./Extras.jsx";
+import { Bargain, Cost, Questions, Relist, Vote, Why } from "./Extras.jsx";
+import { BuyCheck } from "./Check.jsx";
 import { PriceStrip, TimeChart } from "./Charts.jsx";
 
-const RULE = "Samme merke, modell, drivstoff og girkasse, høyst ett årsmodell unna og innenfor 25 % på kilometer. Bare biler som ligger ute nå.";
+const RULE = "Samme merke, modell, drivstoff og girkasse, høyst én årsmodell unna og innenfor 25 % på kilometer. Bare biler som ligger ute nå.";
 
 function Peers({ c, list }) {
   const { open } = useApp();
@@ -19,7 +20,7 @@ function Peers({ c, list }) {
       {enough ? <PriceStrip value={c.p} med={median(list.map(p => p.p))} format={kr} peers={list.map(p => ({ id: p.id, v: p.p, label: `${p.y}, ${km(p.km)}` }))} /> : <p>Bare {list.length} lignende {list.length === 1 ? "bil" : "biler"}. Det må være minst {MIN_LIKE} for å kalle prisen billig, normal eller dyr.</p>}
       <div className="rulle lav"><table className="tabell"><thead><tr><th>Bil</th><th className="h">År</th><th className="h">Km</th><th className="h">Pris</th><th>Selger</th><th>Sted</th><th className="h">Lagt ut</th></tr></thead>
         <tbody>{sorted.slice(0, 60).map(p => <tr key={p.id}><td><button type="button" className="lenke" onClick={() => open(p.id)}>{p.name}</button></td><td className="h">{p.y}</td><td className="h">{num(p.km)}</td><td className="h">{kr(p.p)}</td><td>{p.sg === "P" ? "Privat" : "Forhandler"}</td><td>{p.loc || p.fy}</td><td className="h">{date(p.pub)}</td></tr>)}</tbody></table></div>
-      <p className="fotnote">{RULE} {list.length > 60 && `Viser de 60 billigste av ${list.length}. `}Utstyr, motor og tilstand er ikke med i sammenligningen. Alt er annonsepriser, ikke salgspriser.</p>
+      <p className="fotnote">{RULE} {list.length > 60 && `Viser de 60 billigste av ${list.length}. `}Utstyr, motor og tilstand påvirker ikke prisnivået. Alt er annonsepriser, ikke salgspriser.</p>
     </>);
 }
 
@@ -65,6 +66,7 @@ export default function Detail({ c }) {
       </div>
 
       <section><h3>Mot lignende biler</h3><Peers c={c} list={like} /></section>
+      {!c.status && <Why c={c} det={det} like={like} />}
       <Bargain c={c} det={det} />
 
       <section><h3>Prishistorikk</h3>
@@ -84,6 +86,8 @@ export default function Detail({ c }) {
       </section>
 
       {!c.status && <Questions key={c.id} c={c} det={det} />}
+
+      {!c.status && <BuyCheck c={c} det={det} />}
 
       <section><h3><label htmlFor="notat">Notat</label></h3><textarea id="notat" rows="3" value={notes[c.id] || ""} placeholder="Inntrykk, avtaler, ting å sjekke …" onChange={e => setNotes(s => ({ ...s, [c.id]: e.target.value }))} /><p className="fotnote">Lagres bare i denne nettleseren.</p></section>
     </Dialog>
