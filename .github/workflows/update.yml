@@ -2,14 +2,19 @@ name: Hent bildata og publiser
 
 on:
   schedule:
-    # Morgen og ettermiddag norsk tid (UTC i cron)
-    - cron: "0 4 * * *"
-    - cron: "0 14 * * *"
+    # Cron går i UTC. 02:10 er 03:10 norsk vintertid og 04:10 sommertid.
+    - cron: "10 2 * * *"
+    # Nytt forsøk. Gjør ingenting hvis dagens innhenting allerede er i orden.
+    - cron: "50 7 * * *"
   workflow_dispatch:
     inputs:
-      max_details:
-        description: "Maks nye detaljsider (Finn) denne kjøringen"
-        default: "700"
+      max_items:
+        description: "Maks annonsesider å lese i denne kjøringen"
+        default: "1800"
+      test_mail:
+        description: "Send bare en test-e-post (ingen innhenting eller publisering)"
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -22,22 +27,122 @@ concurrency:
   group: data-and-pages
   cancel-in-progress: false
 
+env:
+  # Siste dag da alle fylkene ble hentet, tom hvis et fylke feilet. Samme regel står i alt_hentet() i scripts/mail.py.
+  HENTET: 'if (.failed | length) > 0 then "" else .lastOk // "" end'
+
+defaults:
+  run:
+    shell: bash # gir pipefail
+
 jobs:
-  build:
+  # modus: hent (innhenting og publisering), bygg (ny kode, lagrede data), test (bare test-e-post), ingen
+  sjekk:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 5
+    outputs:
+      modus: ${{ steps.modus.outputs.modus }}
+    steps:
+      - name: Avgjør hva som skal kjøres
+        id: modus
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_MAIL: ${{ inputs.test_mail }}
+        run: |
+          modus=hent
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            modus=bygg
+          elif [ "$TEST_MAIL" = true ]; then
+            modus=test
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            sist=$(gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$GITHUB_REPOSITORY/contents/public/meta.json?ref=data" 2>/dev/null \
+              | jq -r "$HENTET" || true)
+            if [ "$sist" = "$(TZ=Europe/Oslo date +%F)" ]; then modus=ingen; fi
+          fi
+          echo "Modus: $modus"
+          echo "modus=$modus" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sjekk
+    if: needs.sjekk.outputs.modus != 'ingen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 175
+    outputs:
+      ferdig: ${{ steps.lagre.outputs.ferdig }}
     env:
-      FETCH: ${{ github.event_name != 'push' }}
+      MODUS: ${{ needs.sjekk.outputs.modus }}
+      DATA_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
     steps:
       - uses: actions/checkout@v5
 
-      # Lagret tilstand (detaljcache, prishistorikk, strømhistorikk og siste datasett) ligger i grenen «data»
+      # Loggen ligger i grenen «data». Kan den ikke hentes, stopper jobben her,
+      # slik at en tom logg aldri kan erstatte den gamle.
       - name: Hent lagret tilstand
-        uses: actions/checkout@v5
-        continue-on-error: true
-        with:
-          ref: data
-          path: cache
+        run: |
+          status=0
+          git ls-remote --exit-code "$DATA_URL" refs/heads/data > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git clone -q --depth 1 --single-branch --branch data "$DATA_URL" cache
+            if [ ! -s cache/state/log.json.gz ]; then
+              echo "::error::Grenen «data» mangler state/log.json.gz. Kjør scripts/overgang.py lokalt og legg inn loggen først."
+              exit 1
+            fi
+          elif [ "$status" -eq 2 ]; then
+            echo "Grenen «data» finnes ikke. Starter med tom tilstand."
+            git init -q -b data cache
+          else
+            echo "::error::Kunne ikke lese grenen «data». Avbryter før innhenting."
+            exit 1
+          fi
+          mkdir -p cache/state cache/public public/data
+          cp cache/public/*.json public/data/ 2>/dev/null || echo "Ingen lagrede datasett ennå."
+
+      - name: Lag skript for lagring
+        if: env.MODUS == 'hent'
+        run: |
+          cat > "$RUNNER_TEMP/lagre.sh" <<'SLUTT'
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/cache"
+          forrige=$(git rev-parse -q --verify HEAD || true)
+          python - <<'PY'
+          import gzip, json, subprocess, sys
+          def antall(innhold):
+              logg = json.loads(gzip.decompress(innhold))
+              if not isinstance(logg, dict):
+                  sys.exit("::error::log.json.gz har feil format. Lagrer ikke.")
+              return len(logg)
+          finnes = subprocess.run(["git", "ls-tree", "--name-only", "HEAD", "state/log.json.gz"], capture_output=True, text=True)
+          gammel = 0
+          if finnes.returncode == 0 and finnes.stdout.strip():
+              gammel = antall(subprocess.run(["git", "show", "HEAD:state/log.json.gz"], capture_output=True, check=True).stdout)
+          with open("state/log.json.gz", "rb") as f:
+              ny = antall(f.read())
+          if ny < gammel:
+              sys.exit(f"::error::Loggen har krympet fra {gammel} til {ny} biler. Lagrer ikke.")
+          print(f"Loggen har {ny} biler (før: {gammel}).")
+          PY
+          git add -A
+          tre=$(git write-tree)
+          if [ -n "$forrige" ] && [ "$tre" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+            echo "Ingen endringer å lagre."
+            exit 0
+          fi
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_COMMITTER_NAME="github-actions[bot]"
+          export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          # Grenen har alltid bare én commit. Den byttes ut bare hvis ingen andre har endret den imens.
+          ny=$(git commit-tree "$tre" -m "Data $(date -u +%Y-%m-%dT%H:%M)")
+          for forsok in 1 2 3; do
+            if git push -q --force-with-lease="refs/heads/data:$forrige" "$DATA_URL" "$ny:refs/heads/data"; then
+              git update-ref HEAD "$ny"
+              exit 0
+            fi
+            sleep $((forsok * 10))
+          done
+          echo "::error::Kunne ikke lagre i grenen «data»."
+          exit 1
+          SLUTT
 
       - uses: actions/setup-python@v6
         with:
@@ -46,57 +151,76 @@ jobs:
           cache-dependency-path: scripts/requirements.txt
 
       - name: Installer Python-pakker
-        run: pip install -r scripts/requirements.txt
+        run: pip install -q -r scripts/requirements.txt
 
-      - name: Hent annonser, priser og beregn markedsverdi
-        if: env.FETCH == 'true'
-        run: |
-          mkdir -p cache/state cache/public
-          python -u scripts/fetch_data.py --out public/data --cache cache/state \
-            --max-details "${{ github.event.inputs.max_details || '700' }}" --time-budget 110
-
-      - name: Lag AI-oppsummering (Gemini)
-        if: env.FETCH == 'true'
+      - name: Hent annonser og markedsdata
+        if: env.MODUS == 'hent'
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python scripts/ai_brief.py public/data || true
-
-      - name: Bruk forrige datasett (kodeendring uten ny innhenting)
-        if: env.FETCH != 'true'
+          MAX_ITEMS: ${{ inputs.max_items || '1800' }}
+          BIL_NOKKEL: ${{ secrets.BIL_NOKKEL }}
         run: |
-          mkdir -p public/data
-          cp cache/public/*.json public/data/ 2>/dev/null || echo "Ingen lagrede data ennå"
+          python scripts/fetch_data.py --out public/data --cache cache/state \
+            --max-items "$MAX_ITEMS" --time-budget 130
+
+      - name: Beregn på nytt fra lagrede data
+        if: env.MODUS != 'hent'
+        run: python scripts/fetch_data.py --out public/data --cache cache/state --offline
 
       - name: Lagre tilstand i grenen «data»
-        if: env.FETCH == 'true'
+        id: lagre
+        if: env.MODUS == 'hent'
         run: |
-          cp public/data/*.json cache/public/
-          cd cache
-          rm -rf .git
-          git init -q -b data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -qm "Data $(date -u +%Y-%m-%dT%H:%M)"
-          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+          # Resten av datasettet regnes ut på nytt fra loggen ved hver bygging
+          rm -rf cache/public/*
+          for navn in meta market; do
+            if [ -f "public/data/$navn.json" ]; then cp "public/data/$navn.json" cache/public/; fi
+          done
+          bash "$RUNNER_TEMP/lagre.sh"
+          sist=$(jq -r "$HENTET" public/data/meta.json)
+          if [ "$sist" = "$(TZ=Europe/Oslo date +%F)" ]; then echo "ferdig=true" >> "$GITHUB_OUTPUT"; fi
+
+      # Første kjøring venter med e-post hvis innhentingen feilet, siden den prøves igjen senere samme morgen
+      - name: Send e-post
+        if: env.MODUS == 'hent' || env.MODUS == 'test'
+        continue-on-error: ${{ needs.sjekk.outputs.modus != 'test' }}
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          SOK: ${{ secrets.SOK }}
+          LAGREDE: ${{ secrets.LAGREDE }}
+          FLAGG: ${{ needs.sjekk.outputs.modus == 'test' && '--test' || (github.event.schedule == '10 2 * * *' && '--nytt-forsok-senere' || '') }}
+        run: python scripts/mail.py --data public/data --cache cache/state $FLAGG
+
+      - name: Lagre hva som er sendt
+        if: env.MODUS == 'hent'
+        run: bash "$RUNNER_TEMP/lagre.sh"
 
       - uses: actions/setup-node@v5
+        if: env.MODUS != 'test'
         with:
           node-version: 22
           cache: npm
 
-      - name: Bygg nettsiden
+      - name: Kjør tester
+        if: env.MODUS != 'test'
         run: |
+          python -m unittest discover -s tests -p "test_*.py"
           npm ci
-          npm run build
+          npm test --if-present
+
+      - name: Bygg nettsiden
+        if: env.MODUS != 'test'
+        run: npm run build
 
       - uses: actions/upload-pages-artifact@v4
+        if: env.MODUS != 'test'
         with:
           path: dist
 
   deploy:
-    needs: build
-    if: ${{ !github.event.repository.private }}
+    needs: [sjekk, build]
+    if: ${{ needs.sjekk.outputs.modus != 'test' && !github.event.repository.private }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -104,3 +228,22 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Kort e-post når kjøringen stopper. Første kjøring melder bare fra når dagens data er lagret,
+  # for da gjør ikke det andre forsøket noe. Ellers er det det andre forsøket som melder fra.
+  varsle:
+    needs: [sjekk, build, deploy]
+    if: >-
+      ${{ !cancelled()
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+      && (github.event.schedule != '10 2 * * *' || needs.build.outputs.ferdig == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Send melding om feil
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+        run: python3 scripts/mail.py --jobb-feilet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

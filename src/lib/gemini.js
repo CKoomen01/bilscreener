@@ -60,7 +60,7 @@ function candidateModels() {
 
 function apiKey() {
   const { apiKey } = settingsStore.get();
-  if (!apiKey) throw new ApiError("Legg inn Gemini API-nøkkelen under Innstillinger (tannhjulet øverst) først.");
+  if (!apiKey) throw new ApiError("Legg inn Gemini-nøkkelen under Innstillinger først.");
   return apiKey;
 }
 
@@ -141,7 +141,7 @@ export async function generate({ system, messages, search = false, urlContext = 
 }
 
 /**
- * Agent-løkke med funksjonskall. AI-en kan kalle verktøyene våre (søke i boliger, endre filtre,
+ * Agent-løkke med funksjonskall. AI-en kan kalle verktøyene våre (søke i biler, endre filtre,
  * hente data ...) flere ganger før den svarer.
  * @param {object} o
  * @param {string} o.system

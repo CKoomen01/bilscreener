@@ -9,3 +9,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/
+cache_ny/
+public/data/det/
+public/data/**/*.tmp

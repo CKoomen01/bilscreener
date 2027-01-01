@@ -1,114 +1,72 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import L from "leaflet";
-import { Crosshair, LocateFixed } from "lucide-react";
-import { originOf, useApp } from "../lib/data.js";
-import { requestGps } from "./LocationPicker.jsx";
-import { FUELS, VERDICT } from "../lib/analysis.js";
-import { kr, num, pct } from "../lib/format.js";
-import { Legend } from "./ui.jsx";
+import { useApp } from "../lib/data.js";
+import { LEVEL } from "../lib/logic.js";
+import { kr, num, plural } from "../lib/format.js";
+import { facts } from "./ui.jsx";
 
-const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-const DOT = { topp: "#0ca30c", godt: "#2a78d6", ok: "#fab219", svak: "#d03b3b" };
-const MAX = 5000;
+const COLOR = { billig: "--billig", normal: "--normal", dyr: "--dyr" };
+const el = (tag, text, cls) => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; };
 
 export default function MapView({ items }) {
-  const { A, openListing, filters, setFilters } = useApp();
-  const el = useRef(null);
-  const map = useRef(null);
-  const layer = useRef(null);
-  const posLayer = useRef(null);
-  const [picking, setPicking] = useState(false);
-  const [err, setErr] = useState(null);
-  const pickRef = useRef(false);
-  pickRef.current = picking;
-  const origin = originOf(filters);
-  const setLoc = patch => setFilters(s => ({ ...s, distMax: s.distMax || 100, ...patch }));
-
+  const { open, theme } = useApp();
+  const box = useRef(null), map = useRef(null), layer = useRef(null), fitted = useRef(null);
   useEffect(() => {
-    map.current = L.map(el.current, { preferCanvas: true, zoomControl: true }).setView([59.6, 6.2], 7);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map.current);
+    map.current = L.map(box.current, { preferCanvas: true, scrollWheelZoom: false }).setView([59.6, 8.2], 7);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map.current);
+    // Rullehjulet blar på siden til du har klikket i kartet
+    map.current.on("click popupopen", () => map.current.scrollWheelZoom.enable());
+    map.current.on("mouseout", () => map.current.scrollWheelZoom.disable());
     layer.current = L.layerGroup().addTo(map.current);
-    posLayer.current = L.layerGroup().addTo(map.current);
-    window.__openCar = id => openListing(id);
-    // Klikk i kartet setter eget sted når «Velg punkt» er aktiv
-    map.current.on("click", e => {
-      if (!pickRef.current) return;
-      const { lat, lng } = e.latlng;
-      setLoc({ distFrom: "custom", distLat: +lat.toFixed(5), distLon: +lng.toFixed(5), distLabel: `Valgt punkt (${lat.toFixed(2)}, ${lng.toFixed(2)})` });
-      setPicking(false);
-    });
-    const onPick = () => { window.__pickLocation = false; setPicking(true); };
-    window.addEventListener("pick-location", onPick);
-    if (window.__pickLocation) onPick();
-    return () => { map.current.remove(); delete window.__openCar; window.removeEventListener("pick-location", onPick); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => { el.current.style.cursor = picking ? "crosshair" : ""; }, [picking]);
-
-  // Valgt posisjon + radius
+    return () => { map.current.remove(); fitted.current = null; };
+  }, []);
   useEffect(() => {
-    const g = posLayer.current;
-    g.clearLayers();
-    if (!origin) return;
-    L.circleMarker([origin.lat, origin.lon], { radius: 8, color: "#ffffff", weight: 3, fillColor: "#2a78d6", fillOpacity: 1 })
-      .bindTooltip(origin.label).addTo(g);
-    if (filters.distMax) {
-      L.circle([origin.lat, origin.lon], { radius: filters.distMax * 1000, color: "#2a78d6", weight: 1.5, fillOpacity: 0.05, interactive: false }).addTo(g);
+    const css = getComputedStyle(document.documentElement), m = map.current;
+    // Biler i samme rute på skjermen blir ett punkt. Rutene blir mindre når du zoomer inn.
+    const draw = () => {
+      layer.current.clearLayers();
+      const z = m.getZoom(), cell = z >= 15 ? 1 : 34, groups = new Map();
+      for (const c of items) {
+        if (c.lat == null || c.lon == null) continue;
+        const p = m.project([c.lat, c.lon], z), k = `${Math.floor(p.x / cell)}|${Math.floor(p.y / cell)}`;
+        let g = groups.get(k);
+        if (!g) groups.set(k, g = { la: 0, lo: 0, cars: [] });
+        g.la += c.lat; g.lo += c.lon; g.cars.push(c);
+      }
+      for (const g of groups.values()) {
+        const n = g.cars.length, at = [g.la / n, g.lo / n], lvl = n === 1 ? g.cars[0].level?.lvl : null, cheap = g.cars.filter(c => c.level?.lvl === "billig").length;
+        const mk = L.circleMarker(at, { radius: n === 1 ? 7 : Math.min(26, 7 + 2.3 * Math.log2(n)), color: "#fff", weight: 2, fillColor: css.getPropertyValue(n > 1 ? "--s1" : COLOR[lvl] || "--graa-2").trim(), fillOpacity: 0.9 });
+        if (n > 9) mk.bindTooltip(num(n), { permanent: true, direction: "center", className: "antall", interactive: false });
+        mk.bindPopup(() => {
+          const p = el("div", "", "kartboks");
+          if (n > 1) p.append(el("b", `${plural(n, "bil", "biler")} her, ${num(cheap)} billige`));
+          const order = { billig: 0, normal: 1, dyr: 2 };
+          for (const c of [...g.cars].sort((a, b) => (order[a.level?.lvl] ?? 3) - (order[b.level?.lvl] ?? 3) || a.p - b.p).slice(0, n === 1 ? 1 : 6)) {
+            const b = el("button", c.name, "lenke");
+            b.onclick = () => open(c.id);
+            p.append(b, el("span", `${kr(c.p)} · ${facts(c)}${c.level?.lvl ? ` · ${LEVEL[c.level.lvl]}` : ""}`));
+          }
+          if (n > 6 && z < 15) { const b = el("button", "Zoom inn hit", "lenke"); b.onclick = () => { m.closePopup(); m.setView(at, Math.min(z + 3, 16)); }; p.append(b); }
+          return p;
+        }, { maxWidth: 340 });
+        mk.addTo(layer.current);
+      }
+    };
+    if (fitted.current !== items) {
+      fitted.current = items;
+      const pts = items.filter(c => c.lat != null && c.lon != null).map(c => [c.lat, c.lon]);
+      if (pts.length) m.fitBounds(pts, { padding: [30, 30], maxZoom: 13, animate: false });
     }
-  }, [origin?.lat, origin?.lon, origin?.label, filters.distMax]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const g = layer.current;
-    g.clearLayers();
-    const pts = [];
-    const order = { svak: 0, ok: 1, godt: 2, topp: 3 };
-    // Vis de beste først hvis det er for mange, tegn de beste øverst
-    const list = items.filter(l => l.la && l.lo && l.s === "f")
-      .sort((x, y) => A[y.id].score - A[x.id].score).slice(0, MAX)
-      .sort((x, y) => order[A[x.id].verdict] - order[A[y.id].verdict]);
-    for (const l of list) {
-      const a = A[l.id];
-      const m = L.circleMarker([l.la, l.lo], {
-        radius: a.verdict === "topp" ? 7 : 5,
-        color: "#ffffff", weight: 1.2, fillColor: DOT[a.verdict], fillOpacity: 0.9,
-      });
-      m.bindPopup(
-        `<div style="min-width:200px">
-          <div style="font-weight:600">${esc(l.mk)} ${esc(l.md)} ${l.y}</div>
-          <div style="font-size:12px;opacity:.75">${num(l.km)} km · ${esc(FUELS[l.fu]?.short)} · ${esc(l.loc)}</div>
-          <div style="margin-top:4px;font-size:13px"><b>${kr(a.effPrice)}</b>${a.disc != null ? ` (${pct(a.disc, 0, true)} mot marked)` : ""}</div>
-          <div style="font-size:12px;margin-top:2px">${VERDICT[a.verdict].label} · score ${a.score} · drift ${kr(a.rc.perMonth)}/mnd</div>
-          <button onclick="window.__openCar('${l.id}')" style="margin-top:6px;color:#2a78d6;font-weight:600;font-size:12px">Åpne detaljer →</button>
-        </div>`,
-      );
-      m.addTo(g);
-      pts.push([l.la, l.lo]);
-    }
-    if (origin && filters.distMax) map.current.fitBounds(L.latLng(origin.lat, origin.lon).toBounds(filters.distMax * 2000), { padding: [20, 20] });
-    else if (pts.length) map.current.fitBounds(pts, { padding: [30, 30], maxZoom: 13 });
-  }, [items, A]);
-
-  const withPos = items.filter(l => l.la && l.lo && l.s === "f").length;
+    draw();
+    m.on("zoomend", draw);
+    return () => m.off("zoomend", draw);
+  }, [items, theme]);
+  const missing = items.filter(c => c.lat == null || c.lon == null).length;
   return (
-    <div className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-        <Legend items={Object.entries(VERDICT).map(([k, v]) => ({ label: v.label, color: DOT[k] }))} />
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button className="btn-outline text-xs" onClick={() => { setErr(null); requestGps(setLoc, setErr); }}><LocateFixed className="h-3.5 w-3.5" /> Min posisjon</button>
-          <button className={`text-xs ${picking ? "btn-primary" : "btn-outline"}`} onClick={() => setPicking(p => !p)} aria-pressed={picking}>
-            <Crosshair className="h-3.5 w-3.5" /> {picking ? "Klikk i kartet …" : "Velg punkt i kartet"}
-          </button>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-2 text-xs text-muted">
-        <span>{num(Math.min(withPos, MAX))} av {num(items.length)} biler i kartet{withPos > MAX ? " (de beste vises)" : ""} · svenske biler vises ikke</span>
-        {origin && <span>📍 {origin.label}{filters.distMax ? ` · ${filters.distMax} km radius` : ""}</span>}
-        {err && <span className="text-down">{err}</span>}
-      </div>
-      <div ref={el} className="h-[68vh] min-h-[420px] w-full" />
-    </div>
+    <>
+      <ul className="forklaring"><li><i className="flere-biler" />Flere biler, trykk for å se de billigste</li><li><i className="billig" />Billig</li><li><i className="normal" />Normal</li><li><i className="dyr" />Dyr</li><li><i />Ikke vurdert</li>{missing > 0 && <li>{num(missing)} uten kartposisjon vises ikke</li>}</ul>
+      <div ref={box} className="kart" />
+      <p className="fotnote">Klikk i kartet for å zoome med rullehjulet. Biler fra private er plassert omtrentlig, innenfor rundt en kilometer.</p>
+    </>
   );
 }

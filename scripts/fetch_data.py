@@ -1,16 +1,18 @@
-"""Henter bilannonser (Finn, Blocket, KVD), energipriser og valuta, beregner markedsverdi og
-skriver datafilene nettsiden leser.
+"""Henter bruktbiler i de ti fylkene, fører loggen og lager datafilene nettsiden leser.
 
-Bruk:
-    python scripts/fetch_data.py --out public/data --cache cache
-    python scripts/fetch_data.py --out public/data --cache cache --offline   # bare beregn på nytt
+    python scripts/fetch_data.py --out public/data --cache cache/state
+    python scripts/fetch_data.py --out public/data --cache cache/state --offline   # bare regn på nytt
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import gzip
+import hashlib
+import hmac
 import json
-import math
+import os
+import re
 import sys
 import time
 from collections import Counter, defaultdict
@@ -18,35 +20,24 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import kvd  # noqa: E402
-import prices  # noqa: E402
-import valuation  # noqa: E402
-import vend  # noqa: E402
+import finn  # noqa: E402
+import priser  # noqa: E402
+import tekst  # noqa: E402
+import uke  # noqa: E402
+import vurdering  # noqa: E402
 
-FINN_BASE = {"registration_class": 1, "sales_form": [1, 2, 7]}       # bruktbil, nybil, auksjon (ikke leasing)
-BLOCKET_BASE = {"sales_form": 1, "fuel": 4, "year_from": 2016}        # brukte elbiler fra 2016 og nyere
-HOME_FYLKER = {"Rogaland", "Vestland"}                                # prioriteres ved henting av detaljsider
-
-FUEL_CODE = {
-    "bensin": "B", "diesel": "D", "el": "E", "hybrid bensin": "HB", "hybrid diesel": "HD",
-    "plug-in bensin": "PB", "plug-in diesel": "PD", "hydrogen": "H2", "vätgas": "H2",
-    "gass+bensin": "B", "etanol (ffv, e85)": "B", "gass (cng)": "B", "fordonsgas (cng)": "B", "hybrid gas": "HB",
-}
-BODY_CODE = {"SUV/Offroad": "S", "Stasjonsvogn": "V", "Kombi 5-dørs": "K5", "Kombi 3-dørs": "K3", "Sedan": "Se",
-             "Flerbruksbil": "F", "Coupe": "C", "Cabriolet": "Ca", "Pickup": "P", "Kasse": "Ka", "Annet": "A"}
-SEG_CODE = {"Privat": "P", "Merkeforhandler": "M", "Annet bilutsalg": "A", "Företag": "F", "KVD": "K"}
-WD_CODE = {"1": "R", "2": "4", "3": "F", "1729": "F"}
-BODY_SV = {"Coupé": "Coupe", "Familjebuss": "Flerbruksbil", "Halvkombi 3-dörrar": "Kombi 3-dørs",
-           "Halvkombi 5-dörrar": "Kombi 5-dørs", "Kombi": "Stasjonsvogn", "Skåpbil": "Kasse", "SUV": "SUV/Offroad",
-           "Annat": "Annet"}
-EQUIP_KEYS = {
-    "henger": ("hengerfeste",), "motorvarmer": ("motorvarmer",), "kupevarmer": ("kupévarmer", "kupevarmer", "parkeringsvarmer"),
-    "varmepumpe": ("varmepumpe",), "acc": ("adaptiv cruise", "adaptiv fartsholder", "adaptive cruise"),
-    "skinn": ("skinn",), "navi": ("navigasjon",), "carplay": ("carplay", "android auto"), "hud": ("head-up", "head up"),
-    "glasstak": ("panorama", "glasstak", "soltak"), "setevarme": ("setevarme", "oppvarmede seter", "varme i seter"),
-    "rattvarme": ("rattvarme", "oppvarmet ratt"), "ryggekamera": ("ryggekamera", "360"),
-}
-
+FYLKER = list(finn.FYLKER)
+MIN_PRIS = 5000  # lavere er plassholdere som «1 kr»
+BORTE_DAGER = 60
+EPOKE = dt.date(2020, 1, 1)
+FUEL = {"bensin": "B", "gass+bensin": "B", "etanol (ffv, e85)": "B", "gass (cng)": "B", "diesel": "D", "el": "E", "hybrid bensin": "HB",
+        "hybrid diesel": "HD", "plug-in bensin": "PB", "plug-in diesel": "PD", "hydrogen": "H2"}
+GRUPPE = {"E": "el", "B": "bensin", "D": "diesel", "HB": "hybrid", "HD": "hybrid", "PB": "ladbar", "PD": "ladbar"}
+BODY = {"SUV/Offroad": "S", "Stasjonsvogn": "V", "Kombi 5-dørs": "K5", "Kombi 3-dørs": "K3", "Sedan": "Se", "Flerbruksbil": "F",
+        "Coupe": "C", "Cabriolet": "Ca", "Pickup": "P", "Kasse": "Ka", "Annet": "A"}
+SELGER = {"Privat": "P", "Merkeforhandler": "M"}
+COLS = ["id", "mk", "md", "y", "km", "p", "fu", "g", "bo", "wd", "fy", "loc", "la", "lo", "sg", "org", "pub", "img", "lvl", "med", "diff",
+        "n", "sus", "ex", "chk", "w", "r", "pr", "rl", "also", "miss"]
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -56,358 +47,384 @@ def log(*a):
     print(*a, flush=True)
 
 
-def today() -> str:
-    return dt.date.today().isoformat()
-
-
-def load_json(p: Path, default):
+def norsk_dag() -> str:
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
+        from zoneinfo import ZoneInfo
+        return dt.datetime.now(ZoneInfo("Europe/Oslo")).date().isoformat()
+    except Exception:  # noqa: BLE001  Windows uten tidssonedata
+        return dt.datetime.now(dt.timezone(dt.timedelta(hours=1))).date().isoformat()
 
 
-def save_json(p: Path, obj, compact=True):
+def dagnr(d):
+    return (dt.date.fromisoformat(d) - EPOKE).days if d else None
+
+
+def les(p: Path, standard):
+    """Manglende fil gir standard. En ødelagt fil stopper kjøringen, så den aldri blir overskrevet."""
+    if not p.exists():
+        return standard
+    rå = p.read_bytes()
+    return json.loads(gzip.decompress(rå) if p.suffix == ".gz" else rå)
+
+
+def skriv(p: Path, obj) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":") if compact else None), encoding="utf-8")
+    b = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_bytes(gzip.compress(b, 9, mtime=0) if p.suffix == ".gz" else b)
+    os.replace(tmp, p)
 
 
-# ---------------- Normalisering ----------------
+# ---------- Fra søket til loggen ----------
 
-def fylke_map(first: dict | None) -> dict[str, str]:
-    """Kommune/sted -> fylke fra Finns filtertre."""
-    out = {}
-    for f in (first or {}).get("filters") or []:
-        if f.get("name") != "location":
-            continue
-        for fy in f.get("filter_items") or []:
-            for k in fy.get("filter_items") or []:
-                out[k["display_name"].lower()] = fy["display_name"]
-                for k2 in k.get("filter_items") or []:
-                    out[k2["display_name"].lower()] = fy["display_name"]
-    return out
+def utenfor(d: dict) -> bool:
+    """Fylkeskontroll nummer to: sted eller kartposisjon sier at bilen står nord for området eller i utlandet."""
+    c = d.get("coordinates") or {}
+    la, lo = c.get("lat"), c.get("lon")
+    if (d.get("location") or "").strip().lower() == "utlandet":
+        return True
+    return bool(la and lo) and (not (57.9 <= la <= 62.75 and 4.3 <= lo <= 12.95) or (la > 62.25 and lo < 9))
 
 
-def norm_vend(d: dict, site: str, names: dict, sek: float) -> dict | None:
-    pr = (d.get("price") or {}).get("amount") or 0
-    cur0 = (d.get("price") or {}).get("currency_code") or "NOK"
-    # «1 kr», månedspriser og plassholdere er ikke ekte priser
-    if not pr or pr < (15000 if cur0 == "SEK" else 5000):
+def fakta(d: dict, fylke: str) -> dict | None:
+    """Feltene vi beholder fra et søketreff. Tittel og modellspesifikasjon leses, men lagres ikke."""
+    mk, y = (d.get("make") or "").strip(), d.get("year")
+    if not mk or not y or utenfor(d):
         return None
-    tags = d.get("_tags") or {}
+    privat = d.get("dealer_segment") == "Privat"
     km = d.get("mileage")
-    if km is not None and d.get("mileage_unit") == "SCANDINAVIAN_MILE":
-        km *= 10
-    body = names.get("body_type", {}).get(tags.get("body_type", ""), "Annet")
-    body = BODY_SV.get(body, body)
-    fuel = d.get("fuel") or ""
-    cur = (d.get("price") or {}).get("currency_code") or "NOK"
-    img = (d.get("image") or {}).get("path")
-    l = {
-        "id": ("b" if site == "blocket" else "") + str(d["id"]),
-        "src": site,
-        "make": (d.get("make") or "").strip(),
-        "model": (d.get("model") or "").strip(),
-        "spec": (d.get("model_specification") or "")[:70],
-        "year": d.get("year"),
-        "km": km,
-        "price": int(round(pr * sek)) if cur == "SEK" else int(pr),
-        "priceSek": int(pr) if cur == "SEK" else None,
-        "fuel": fuel,
-        "gear": d.get("transmission") or "",
-        "wd": WD_CODE.get(tags.get("wheel_drive", ""), ""),
-        "awd": tags.get("wheel_drive") == "2",
-        "body": body,
-        "loc": d.get("location") or "",
-        "lat": (d.get("coordinates") or {}).get("lat"),
-        "lon": (d.get("coordinates") or {}).get("lon"),
-        "seg": d.get("dealer_segment") or "",
-        "org": d.get("organisation_name") or "",
-        "orgId": d.get("org_id") or "",
-        "wty": d.get("warranty_duration"),
-        "range": d.get("driving_range"),
-        "img": img,
-        "pub": dt.datetime.fromtimestamp(d["timestamp"] / 1000).date().isoformat() if d.get("timestamp") else None,
-        "svc": bool(d.get("service_documents")),
-        "smooth": "smooth_trade" in (d.get("flags") or []),
-        "auction": d.get("sales_form") == 7,
-        "newCar": d.get("sales_form") == 2,
-        "regno": (d.get("regno") or "").upper().replace(" ", "") or None,
-        "url": d.get("canonical_url"),
+    c = d.get("coordinates") or {}
+    plass = 2 if privat else 4
+    bilde = (d.get("image") or {}).get("path") or ""
+    egen = f"item/{d['id']}/"
+    ts = d.get("timestamp")
+    f = {
+        "mk": mk, "md": (d.get("model") or "").strip(), "y": int(y), "km": int(km) if km is not None else None,
+        "fu": FUEL.get((d.get("fuel") or "").lower(), "A"), "g": {"Automat": "A", "Manuell": "M"}.get(d.get("transmission") or ""),
+        "fy": fylke, "loc": d.get("location") or None, "la": round(c["lat"], plass) if c.get("lat") else None,
+        "lo": round(c["lon"], plass) if c.get("lon") else None, "sg": SELGER.get(d.get("dealer_segment") or "", "F"),
+        "org": None if privat else (d.get("organisation_name") or "")[:60] or None, "w": d.get("warranty_duration") or None,
+        "r": d.get("driving_range") or None, "img": bilde[len(egen):] if bilde.startswith(egen) else bilde or None,
     }
-    if not l["make"] or not l["year"]:
-        return None
-    return l
+    if ts:
+        f["pub"] = dt.datetime.fromtimestamp(ts / 1000, dt.timezone(dt.timedelta(hours=1))).date().isoformat()
+    ex = {2: "nybil", 5: "leasing", 7: "auksjon"}.get(d.get("sales_form"))
+    spes = d.get("model_specification") or ""
+    f["ex"] = ex or ("leasing" if tekst.leasing_ord(spes) else "skade" if tekst.skade_ord(spes) else None)
+    return f
 
 
-def norm_kvd(a: dict, sek: float) -> dict | None:
-    x = kvd.normalize(a)
-    if not x or not x.get("year") or not x.get("make"):
-        return None
-    x["price"] = int(round(x["priceSek"] * sek))
-    if x.get("valSek"):
-        x["kvdVal"] = int(round(x["valSek"] * sek))
-    x["wd"] = "4" if x.get("awd") else ""
-    x["regno"] = (x.get("regno") or "").upper() or None
-    return x
+def pris(d: dict):
+    a = (d.get("price") or {}).get("amount")
+    return int(a) if a and a >= MIN_PRIS else None
 
 
-def assign_fylke(listings: list[dict], fmap: dict[str, str]) -> None:
-    grid: dict[tuple, Counter] = defaultdict(Counter)
-    for l in listings:
-        if l["src"] != "finn":
+def kjennemerke(d: dict) -> str | None:
+    v, r = (re.sub(r"[^A-Z0-9]", "", (d.get(k) or "").upper()) for k in ("chassis_number", "regno"))
+    return v if len(v) >= 11 else r if len(r) >= 5 else None
+
+
+def avtrykk(nokkel: str, merke: str) -> str:
+    return hmac.new(nokkel.encode(), merke.encode(), hashlib.sha256).hexdigest()[:20]
+
+
+def oppdater(logg: dict, funnet: dict[str, tuple[str, dict]], hele: set[str], dag: str, nokkel: str = "") -> dict:
+    """Fører dagens funn inn i loggen. `hele` er fylkene som ble hentet fullstendig i dag."""
+    tall = Counter()
+    merker = defaultdict(list)
+    for i, (fylke, d) in funnet.items():
+        f, p = fakta(d, fylke), pris(d)
+        e = logg.get(i)
+        if not f or (not e and not p):
+            tall["hoppet over"] += 1
             continue
-        fy = fmap.get((l.get("loc") or "").lower())
-        if fy:
-            l["fylke"] = fy
-            if l.get("lat") and l.get("lon"):
-                grid[(round(l["lat"] * 5), round(l["lon"] * 5))][fy] += 1
-    for l in listings:
-        if l["src"] != "finn" or l.get("fylke") or not l.get("lat"):
+        if not e:
+            e = logg[i] = {"first": dag, "pr": []}
+            tall["nye"] += 1
+        pub = min(x for x in (e.get("pub"), f.get("pub"), dag) if x)
+        kjent = {k: e.get(k) for k in ("bo", "wd")}
+        e.update(f, pub=pub, seen=dag, **{k: v for k, v in kjent.items() if v})
+        for k in ("st", "gone", "miss", "dup"):
+            e.pop(k, None)
+        if p and (not e["pr"] or e["pr"][-1][1] != p):
+            if e["pr"] and e["pr"][-1][0] == dag:
+                e["pr"].pop()
+            if not e["pr"] or e["pr"][-1][1] != p:
+                e["pr"].append([dag, p])
+        m = kjennemerke(d)
+        if m:
+            merker[m].append(i)
+            if nokkel:
+                e["fp"] = avtrykk(nokkel, m)
+        for k in [k for k, v in e.items() if v is None]:
+            del e[k]
+    # Samme bil i flere annonser: den billigste vises og teller, de andre blir stående i loggen
+    for ids in merker.values():
+        if len(ids) > 1:
+            ids.sort(key=lambda i: (logg[i]["pr"][-1][1], int(i)))
+            for i in ids[1:]:
+                logg[i]["dup"] = ids[0]
+                tall["dubletter"] += 1
+    erstattet = {e["dup"]: i for i, e in logg.items() if e.get("dup") and not e.get("st") and e.get("seen") == dag}
+    for i, e in logg.items():
+        if e.get("st") or i in funnet or e["fy"] not in hele:
             continue
-        cx, cy = round(l["lat"] * 5), round(l["lon"] * 5)
-        best = None
-        for r in range(0, 4):
-            c = Counter()
-            for dx in range(-r, r + 1):
-                for dy in range(-r, r + 1):
-                    c.update(grid.get((cx + dx, cy + dy), {}))
-            if c:
-                best = c.most_common(1)[0][0]
-                break
-        if best:
-            l["fylke"] = best
-
-
-def dedupe(listings: list[dict]) -> list[dict]:
-    """Samme bil (regnr) flere steder: behold billigste, noter de andre."""
-    by_reg: dict[str, list[dict]] = defaultdict(list)
-    out = []
-    for l in listings:
-        if l.get("regno") and len(l["regno"]) >= 5:
-            by_reg[l["regno"]].append(l)
+        if e.get("miss") and e["miss"] < dag:
+            e["st"], e["gone"] = "borte", e.pop("miss")
+            if i in erstattet:
+                e["dup"] = erstattet[i]  # bilen ligger fortsatt ute i en annen annonse
+            tall["borte"] += 1
         else:
-            out.append(l)
-    dup = 0
-    for reg, ls in by_reg.items():
-        ls.sort(key=lambda x: (x["src"] != "finn", x["price"]))
-        keep = ls[0]
-        if len(ls) > 1:
-            dup += len(ls) - 1
-            keep["also"] = [{"src": x["src"], "id": x["id"], "price": x["price"], "url": x.get("url"), "org": x.get("org")} for x in ls[1:4]]
-        out.append(keep)
-    log(f"  fjernet {dup} duplikater (samme registreringsnummer)")
-    return out
+            e.setdefault("miss", dag)
+    return dict(tall)
 
 
-# ---------------- Detaljsider ----------------
-
-def pick_details(listings: list[dict], cache: dict, max_n: int) -> list[dict]:
-    def prio(l):
-        est = l.get("est")
-        disc = (est - l["price"]) / est if est else 0
-        home = 0.25 if l.get("fylke") in HOME_FYLKER else 0
-        reasonable = 0 if 20_000 <= l["price"] <= 1_500_000 else -1
-        return disc + home + reasonable
-    cand = [l for l in listings if l["src"] == "finn" and l["id"] not in cache]
-    cand.sort(key=prio, reverse=True)
-    return cand[:max_n]
-
-
-def equip_keys(equip: list[str]) -> list[str]:
-    low = " | ".join(equip).lower()
-    return [k for k, words in EQUIP_KEYS.items() if any(w in low for w in words)]
-
-
-# ---------------- Utdata ----------------
-
-def compact(l: dict, det: dict | None, hist: dict) -> dict:
-    """Korte nøkler for å holde listings.json liten."""
-    o = {
-        "id": l["id"], "s": l["src"][0], "mk": l["make"], "md": l["model"], "y": l["year"],
-        "km": l.get("km"), "p": l["price"], "fu": FUEL_CODE.get((l.get("fuel") or "").lower(), "A"),
-        "g": "A" if l.get("gear", "").startswith("Auto") else "M", "bo": BODY_CODE.get(l.get("body") or "Annet", "A"),
-    }
-    img = l.get("img") or None
-    raw_id = l["id"].lstrip("b")
-    if img and img.startswith(f"item/{raw_id}/"):
-        img = img[len(f"item/{raw_id}/"):]   # nettsiden setter sammen stien igjen
-    org = l.get("org") or None
-    if org and (l.get("seg") == "Privat" or len(org) > 60):
-        org = None if l.get("seg") == "Privat" else org[:60]
-    opt = {
-        "sp": (l.get("spec") or "")[:48] or None, "wd": l.get("wd") or None, "loc": l.get("loc") or None, "fy": l.get("fylke"),
-        "la": round(l["lat"], 4) if l.get("lat") else None, "lo": round(l["lon"], 4) if l.get("lon") else None,
-        "sg": SEG_CODE.get(l.get("seg"), None), "org": org,
-        "w": l.get("wty") or None, "r": l.get("range") or None, "img": img,
-        "pub": l.get("pub"), "f": hist.get("f") if hist.get("f") != l.get("pub") else None, "svc": 1 if l.get("svc") else None, "st": 1 if l.get("smooth") else None,
-        "auc": 1 if l.get("auction") else None, "new": 1 if l.get("newCar") else None,
-        "ps": l.get("priceSek"), "est": l.get("est"), "eno": l.get("estNo"), "sd": l.get("sd"), "n": l.get("n"),
-        "dA": l.get("dA"), "dK": l.get("dK"), "also": l.get("also"),
-        "url": l.get("url") if l["src"] != "finn" else None,
-        "kv": l.get("kvdVal"), "bid": l.get("bidSek"), "end": l.get("ends"),
-        "hk": l.get("hk"), "own": l.get("owners"), "cons": l.get("cons"), "co2": l.get("co2"), "col": l.get("color"),
-    }
-    if len(hist.get("p") or []) > 1:
-        opt["ph"] = hist["p"][-6:]
-    if det:
-        for src_k, dst_k in (("hk", "hk"), ("kg", "kg"), ("color", "col"), ("seats", "se"), ("trailer", "tr"),
-                             ("boot", "bt"), ("kwh", "kwh"), ("eu", "eu"), ("reg1", "r1"), ("owners", "own"), ("wltp", "r")):
-            if det.get(src_k) is not None and opt.get(dst_k) is None:
-                opt[dst_k] = det[src_k]
-        if det.get("equip"):
-            opt["eq"] = equip_keys(det["equip"])
-        opt["det"] = 1
-        if det.get("country") and det["country"] != "Norge":
-            opt["abroad"] = det["country"]
-    o.update({k: v for k, v in opt.items() if v not in (None, "", [], False)})
-    return o
+def finn_igjen(logg: dict) -> int:
+    """Biler som er lagt ut på nytt, kjent igjen på det nøklede avtrykket."""
+    gamle = defaultdict(list)
+    for i, e in logg.items():
+        if e.get("st") and e.get("fp") and not e.get("dup"):
+            gamle[e["fp"]].append((e["gone"], i))
+    n = 0
+    for i, e in logg.items():
+        if e.get("st") or e.get("dup") or not e.get("fp") or e.get("rl"):
+            continue
+        frist = uke.pluss(e["first"], 3)
+        treff = [(g, j) for g, j in gamle.get(e["fp"], []) if j != i and g <= frist and logg[j]["pub"] < e["pub"]]
+        if treff:
+            g, j = max(treff)
+            e["rl"] = {"id": j, "pub": logg[j]["pub"], "gone": g, "price": logg[j]["pr"][-1][1]}
+            n += 1
+    return n
 
 
-def main():
+# ---------- Annonsesider ----------
+
+def i_utlandet(d: dict | None) -> bool:
+    """Annonsen ligger under et norsk fylke, men siden sier at bilen står i et annet land."""
+    return bool(d and d.get("country") and d["country"] != "Norge")
+
+
+def les_side(e: dict, rå: dict) -> dict:
+    """Legger karosseri og hjuldrift i loggen, og gir fakta til det.json."""
+    if BODY.get(rå.get("body")):
+        e["bo"] = BODY[rå["body"]]
+    if rå.get("wd"):
+        e["wd"] = rå["wd"]
+    if rå.get("wltp") and not e.get("r"):
+        e["r"] = rå["wltp"]
+    return tekst.les(rå)
+
+
+def koe(logg: dict, det: dict, dag: str) -> list[str]:
+    """Nye annonser først, så de som ser billige ut, så resten fra nyest til eldst."""
+    nylig = uke.pluss(dag, -3)
+    ids = [i for i, e in logg.items() if not e.get("st") and not e.get("miss") and not e.get("dup") and i not in det]
+    return sorted(ids, key=lambda i: (logg[i]["pub"] < nylig, (logg[i].get("level") or {}).get("lvl") != "billig", -dagnr(logg[i]["pub"]), i))
+
+
+def vurder(logg: dict, det: dict) -> list[dict]:
+    aktive = []
+    for i, e in logg.items():
+        e.pop("level", None)
+        if not e.get("st") and e.get("pr") and not i_utlandet(det.get(i)):
+            aktive.append({**{k: e.get(k) for k in ("mk", "md", "y", "km", "fu", "g", "dup")}, "p": e["pr"][-1][1],
+                           "ex": e.get("ex") or (det.get(i) or {}).get("ex"), "id": i})
+    vurdering.sett_nivaa(aktive)
+    for c in aktive:
+        logg[c["id"]]["level"] = c["level"]
+    return aktive
+
+
+# ---------- Utdata ----------
+
+def tabell(rader: list[tuple[str, dict]], det: dict, andre: dict, cols: list[str]) -> dict:
+    ordbok = {k: {} for k in ("mk", "md", "loc", "org")}
+    nr = lambda k, v: None if v is None else ordbok[k].setdefault(v, len(ordbok[k]))
+    ut = []
+    for i, e in rader:
+        lv, d = e.get("level") or {}, det.get(i)
+        rl = e.get("rl")
+        r = {**e, "id": int(i), "p": e["pr"][-1][1], "fy": FYLKER.index(e["fy"]), "pub": dagnr(e["pub"]),
+             **{k: nr(k, e.get(k)) for k in ordbok}, "lvl": lv.get("lvl"), "med": lv.get("med"), "n": lv.get("n"),
+             "diff": round(lv["diff"] * 1000) if lv.get("diff") is not None else None, "sus": 1 if lv.get("sus") else None,
+             "ex": e.get("ex") or (d or {}).get("ex"), "chk": 1 if d else None, "miss": 1 if e.get("miss") else None,
+             "pr": [[dagnr(a), b] for a, b in e["pr"]] if len(e["pr"]) > 1 else None,
+             "rl": [dagnr(rl["pub"]), dagnr(rl["gone"]), rl["price"]] if rl else None,
+             "also": [int(x) for x in andre.get(i, [])[:4]] or None}
+        if e.get("gone"):
+            r["gd"], r["days"] = dagnr(e["gone"]), max(0, dagnr(e["gone"]) - dagnr(e["pub"]))
+        rad = [r.get(k) for k in cols]
+        while rad and rad[-1] is None:
+            rad.pop()
+        ut.append(rad)
+    return {"cols": cols, "dict": {k: list(v) for k, v in ordbok.items()}, "rows": ut}
+
+
+def utvikling(logg: dict, dager: dict, start: str | None, dag: str, det: dict) -> dict:
+    """Antall per dag fra loggen. Dager uten fullstendig innhenting er null."""
+    if not start:
+        return {"dates": [], "series": {}}
+    n = (dt.date.fromisoformat(dag) - dt.date.fromisoformat(start)).days + 1
+    datoer = [uke.pluss(start, k) for k in range(n)]
+    pos = {d: k for k, d in enumerate(datoer)}
+    tom = lambda: {k: [0] * (n + 1) for k in ("n", "new", "gone", "cuts")}
+    serier = defaultdict(tom)
+    for fy in [*range(len(FYLKER)), "*"]:
+        for g in [*dict.fromkeys(GRUPPE.values()), "*"]:
+            serier[f"{fy}|{g}"]
+    for i, e in logg.items():
+        if e.get("dup") or not e.get("pr") or i_utlandet(det.get(i)):
+            continue
+        fy, g = FYLKER.index(e["fy"]), GRUPPE.get(e["fu"])
+        if e.get("gone") and e["gone"] < start:
+            continue
+        for k in {f"{fy}|*", "*|*", *([f"{fy}|{g}", f"*|{g}"] if g else [])}:
+            s = serier[k]
+            s["n"][max(0, pos.get(e["first"], 0))] += 1
+            if e.get("gone") in pos:
+                s["n"][pos[e["gone"]]] -= 1
+                s["gone"][pos[e["gone"]]] += 1
+            if e["first"] in pos and e["first"] > start:
+                s["new"][pos[e["first"]]] += 1
+            for (_, a), (d, b) in zip(e["pr"], e["pr"][1:]):
+                if b < a and d in pos:
+                    s["cuts"][pos[d]] += 1
+    ut = {}
+    for k, s in serier.items():
+        fy = k.split("|")[0]
+        krav = FYLKER if fy == "*" else [FYLKER[int(fy)]]
+        ok = [all(d in dager.get(f, []) for f in krav) for d in datoer]
+        lop, rad = 0, {"n": []}
+        for j in range(n):
+            lop += s["n"][j]
+            rad["n"].append(lop if ok[j] else None)
+        for f in ("new", "gone", "cuts"):
+            # Første dag er utgangspunktet. Borte krever to innhentinger og er ukjent for siste dag.
+            rad[f] = [None if not ok[j] or j == 0 or (f == "gone" and j == n - 1) else s[f][j] for j in range(n)]
+        ut[k] = rad
+    return {"dates": datoer, "series": ut}
+
+
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="public/data")
-    ap.add_argument("--cache", default="cache")
-    ap.add_argument("--offline", action="store_true", help="Ikke hent nye annonser, bare beregn på nytt fra cache")
-    ap.add_argument("--max-details", type=int, default=600)
-    ap.add_argument("--delay", type=float, default=0.7)
-    ap.add_argument("--time-budget", type=float, default=95, help="Minutter totalt for innhenting")
-    ap.add_argument("--no-blocket", action="store_true")
-    ap.add_argument("--no-kvd", action="store_true")
-    args = ap.parse_args()
-    out, cache = Path(args.out), Path(args.cache)
-    out.mkdir(parents=True, exist_ok=True)
-    cache.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
-    deadline = t0 + args.time_budget * 60
-    meta: dict = {"updated": dt.datetime.now(dt.UTC).replace(tzinfo=None).isoformat(timespec="minutes"), "sources": {}}
+    ap.add_argument("--cache", default="cache/state")
+    ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--max-items", type=int, default=1800)
+    ap.add_argument("--time-budget", type=float, default=130, help="minutter")
+    ap.add_argument("--fylker", nargs="*", choices=FYLKER, help="bare disse (til prøving)")
+    a = ap.parse_args(argv)
+    ut, cache, t0 = Path(a.out), Path(a.cache), time.time()
+    slutt = t0 + a.time_budget * 60
+    dag = norsk_dag()
+    nokkel = os.environ.get("BIL_NOKKEL", "").strip()
 
-    log("== Energipriser og valuta")
-    pr = prices.all_prices(cache)
-    sek = pr["fx"].get("SEK", 1.0)
-    log(f"  SEK/NOK {sek}, bensin {pr['fuel'].get('bensin', [[0, 0]])[-1]}, diesel {pr['fuel'].get('diesel', [[0, 0]])[-1]}")
+    logg, det = les(cache / "log.json.gz", {}), les(cache / "det.json.gz", {})
+    dager = les(cache / "days.json", {})
+    status = dager.setdefault("_status", {})
 
-    raw_file = cache / "raw_listings.json"
-    prev = load_json(raw_file, {"listings": [], "fmap": {}})
-    listings: list[dict] = []
-    fmap = prev.get("fmap") or {}
-
-    if args.offline:
-        listings = prev["listings"]
-        meta["sources"] = load_json(out / "meta.json", {}).get("sources", {})
-    else:
-        log("== Finn.no")
-        c = vend.Crawler("finn", FINN_BASE, delay=args.delay, log=log, deadline=deadline - 25 * 60)
-        try:
-            docs = c.run()
-        except vend.Blocked as e:
-            log("  ! Finn blokkerte:", e)
-            docs = {}
-        if c.first:
-            fmap = fylke_map(c.first) or fmap
-        finn = [x for x in (norm_vend(d, "finn", c.names, 1.0) for d in docs.values()) if x]
-        prev_finn = [l for l in prev["listings"] if l["src"] == "finn"]
-        if len(finn) < 0.6 * len(prev_finn) or c.truncated:
-            log(f"  ! Finn ga bare {len(finn)} biler (forrige: {len(prev_finn)}) – fyller på med forrige datasett")
-            seen = {l["id"] for l in finn}
-            finn += [l for l in prev_finn if l["id"] not in seen]
-            meta["stale"] = True
-        meta["sources"]["finn"] = {"n": len(finn), "requests": c.requests}
-        listings += finn
-
-        if not args.no_blocket:
-            log("== Blocket.se (elbiler for import)")
-            cb = vend.Crawler("blocket", BLOCKET_BASE, delay=args.delay, log=log, deadline=deadline - 15 * 60)
+    if not a.offline:
+        sperret, feilet = False, []
+        funnet, hele = {}, set()
+        for fylke in a.fylker or FYLKER:
+            if dag in dager.get(fylke, []):
+                continue
+            if sperret:
+                feilet.append(fylke)
+                continue
             try:
-                bdocs = cb.run()
-            except vend.Blocked as e:
-                log("  ! Blocket blokkerte:", e)
-                bdocs = {}
-            bl = [x for x in (norm_vend(d, "blocket", cb.names, sek) for d in bdocs.values()) if x]
-            if not bl:
-                bl = [l for l in prev["listings"] if l["src"] == "blocket"]
-            meta["sources"]["blocket"] = {"n": len(bl), "requests": cb.requests}
-            listings += bl
-
-        if not args.no_kvd:
-            log("== KVD (Sverige)")
-            ks = [x for x in (norm_kvd(a, sek) for a in kvd.fetch_all(log=log)) if x]
-            if not ks:
-                ks = [l for l in prev["listings"] if l["src"] == "kvd"]
-            meta["sources"]["kvd"] = {"n": len(ks)}
-            listings += ks
-        save_json(raw_file, {"listings": listings, "fmap": fmap})
-
-    # Fjern åpenbart feilprisede annonser (også fra eldre cache)
-    listings = [l for l in listings if l["price"] >= 5000 and not (l.get("priceSek") and l["priceSek"] < 15000)]
-    log(f"== Beregning ({len(listings)} biler)")
-    assign_fylke(listings, fmap)
-    listings = dedupe(listings)
-    vm = valuation.run(listings, log=log)
-
-    # Detaljsider
-    det_file = cache / "details.json"
-    details: dict = load_json(det_file, {})
-    live_ids = {l["id"] for l in listings}
-    details = {k: v for k, v in details.items() if k in live_ids}
-    if not args.offline and args.max_details > 0:
-        todo = pick_details(listings, details, args.max_details)
-        log(f"== Detaljsider: {len(todo)} nye (har {len(details)})")
-        got = 0
-        for l in todo:
-            if time.time() > deadline:
-                log("  tidsbudsjett brukt opp")
+                docs, total = finn.crawl(fylke, deadline=slutt - 30 * 60)
+                funnet.update({i: (fylke, d) for i, d in docs.items()})
+                if total and len(docs) >= 0.97 * total:
+                    hele.add(fylke)
+                else:
+                    feilet.append(fylke)
+                log(f"{fylke}: {len(docs)} av {total}")
+            except finn.Blocked as e:
+                sperret = True
+                feilet.append(fylke)
+                log(f"Finn svarte med sperre ({e}). Stopper all henting.")
+            except (finn.FetchError, finn.TimeUp) as e:
+                feilet.append(fylke)
+                log(f"{fylke}: feilet ({type(e).__name__})")
+        log("Loggen:", oppdater(logg, funnet, hele, dag, nokkel), f"{finn.request_count()} kall")
+        for f in hele:
+            dager[f] = sorted({*dager.get(f, []), dag})
+        vurder(logg, det)
+        feil_paa_rad = lest = 0
+        for i in koe(logg, det, dag)[:a.max_items]:
+            if sperret or feil_paa_rad >= 8 or time.time() > slutt:
                 break
             try:
-                d = vend.ad_details(l["id"])
-            except vend.Blocked as e:
-                log("  ! blokkert:", e)
+                rå = finn.item(i)
+                feil_paa_rad = 0
+            except finn.Blocked as e:
+                log(f"Finn svarte med sperre ({e}). Stopper.")
                 break
-            if d:
-                d["_d"] = today()
-                details[l["id"]] = d
-                got += 1
-            vend.polite_sleep(args.delay)
-        log(f"  hentet {got}")
-        save_json(det_file, details)
+            except finn.FetchError:
+                feil_paa_rad += 1
+                continue
+            if rå:
+                det[i] = les_side(logg[i], rå)
+                lest += 1
+        log(f"Annonsesider lest: {lest}")
+        status.update(updated=dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"), failed=feilet)
+        if nokkel:
+            log(f"Lagt ut på nytt: {finn_igjen(logg)}")
+        else:
+            log("BIL_NOKKEL er ikke satt. Biler som er lagt ut på nytt, blir ikke kjent igjen.")
+        gammel = uke.pluss(dag, -BORTE_DAGER)
+        det = {i: d for i, d in det.items() if i in logg and (not logg[i].get("st") or logg[i]["gone"] >= gammel)}
 
-    # Prishistorikk og første gang sett
-    st_file = cache / "state.json"
-    state: dict = load_json(st_file, {})
-    td = today()
-    for l in listings:
-        s = state.setdefault(l["id"], {"f": l.get("pub") or td, "p": []})
-        if not s["p"] or s["p"][-1][1] != l["price"]:
-            s["p"].append([td, l["price"]])
-        s["l"] = td
-    cutoff = (dt.date.today() - dt.timedelta(days=60)).isoformat()
-    state = {k: v for k, v in state.items() if k in live_ids or v.get("l", td) >= cutoff}
-    save_json(st_file, state)
+    vurder(logg, det)
+    fullstendig = set.intersection(*(set(dager.get(f, [])) for f in FYLKER))
+    alle_dager = {d for f in FYLKER for d in dager.get(f, [])}
+    start = min(alle_dager) if alle_dager else None
+    siste = max(alle_dager) if alle_dager else dag
 
-    rows = [compact(l, details.get(l["id"]), state.get(l["id"], {})) for l in listings]
-    rows.sort(key=lambda r: r["p"])
-    save_json(out / "listings.json", rows)
-    # Beskrivelse/utstyr lastes først når en bil åpnes
-    det_out = {k: {"desc": v.get("desc"), "equip": v.get("equip")} for k, v in details.items() if v.get("desc") or v.get("equip")}
-    save_json(out / "details.json", det_out)
+    uker = les(cache / "weeks.json", [])
+    sondag = uke.siste_sondag(dag if a.offline or not alle_dager else siste)
+    if (not alle_dager or siste >= sondag) and not any(u["day"] == sondag for u in uker):
+        dekket = sum(uke.pluss(sondag, -k) in fullstendig for k in range(1, 8))
+        uker.insert(0, uke.utgave(sondag, logg, det, start, dekket))
 
-    fy_counts = Counter(l.get("fylke") for l in listings if l.get("fylke"))
-    market = {
-        "prices": pr,
-        "valuation": vm,
-        "fylker": sorted(fy_counts),
-        "counts": {"fylke": dict(fy_counts), "src": dict(Counter(l["src"] for l in listings))},
-    }
-    save_json(out / "market.json", market)
-    meta.update({
-        "count": len(rows),
-        "withDetails": sum(1 for r in rows if r.get("det")),
-        "withEstimate": sum(1 for r in rows if r.get("est") or r.get("eno")),
-        "seconds": int(time.time() - t0),
-    })
-    save_json(out / "meta.json", meta, compact=False)
-    log(f"✔ Ferdig: {len(rows)} biler, {meta['withDetails']} med detaljer, {int(time.time() - t0)} s")
+    forrige = les(ut / "market.json", {}) or les(cache.parent / "public/market.json", {})
+    marked = forrige if a.offline and forrige else priser.alle(cache, forrige, dt.date.fromisoformat(dag), log)
+
+    andre = defaultdict(list)
+    for i, e in logg.items():
+        if e.get("dup") and not e.get("st"):
+            andre[e["dup"]].append(i)
+    aktive = [(i, e) for i, e in logg.items() if not e.get("st") and not e.get("dup") and e.get("pr") and not i_utlandet(det.get(i))]
+    grense = uke.pluss(siste, -BORTE_DAGER)
+    borte = sorted(((i, e) for i, e in logg.items() if e.get("st") and not e.get("dup") and e.get("pr") and e["gone"] >= grense and not i_utlandet(det.get(i))), key=lambda x: x[1]["gone"], reverse=True)
+    skriv(ut / "cars.json", tabell(aktive, det, andre, COLS))
+    skriv(ut / "gone.json", tabell(borte, det, {}, COLS + ["gd", "days"]))
+    biter = defaultdict(dict)
+    for i, _ in aktive + borte:
+        if i in det:
+            biter[i[-2:]][i] = {k: v for k, v in det[i].items() if k != "ex"}
+    for k in range(100):
+        skriv(ut / "det" / f"{k:02}.json", biter.get(f"{k:02}", {}))
+    skriv(ut / "weeks.json", uker)
+    skriv(ut / "trends.json", utvikling(logg, dager, start, siste, det))
+    skriv(ut / "market.json", marked)
+    antall = Counter(e["fy"] for _, e in aktive)
+    meta = {"updated": status.get("updated"), "lastOk": max(fullstendig) if fullstendig else None, "failed": status.get("failed") or [],
+            "stale": bool(status.get("failed")), "count": len(aktive), "gone": len(borte), "read": sum(i in det for i, _ in aktive),
+            "start": start, "relist": any("fp" in e for _, e in aktive), "fylker": {f: antall[f] for f in FYLKER}}
+    skriv(ut / "meta.json", meta)
+    for e in logg.values():
+        e.pop("level", None)
+    if not a.offline or not (cache / "weeks.json").exists():
+        skriv(cache / "log.json.gz", logg)
+        skriv(cache / "det.json.gz", det)
+        skriv(cache / "days.json", dager)
+        skriv(cache / "weeks.json", uker)
+    log(f"Ferdig: {len(aktive)} biler ute, {len(borte)} borte siste {BORTE_DAGER} dager, {meta['read']} annonsesider lest, {int(time.time() - t0)} s")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

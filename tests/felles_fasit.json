@@ -1,0 +1,644 @@
+{
+ "nivaa": {
+  "biler": [
+   {
+    "id": "1",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 100000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "2",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 110000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "3",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 125000,
+    "p": 108000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "4",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 75000,
+    "p": 92000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "5",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2017,
+    "km": 100000,
+    "p": 100000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "6",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2019,
+    "km": 100000,
+    "p": 101000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "7",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 49000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "8",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2020,
+    "km": 100000,
+    "p": 500000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "9",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 1,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": "skade"
+   },
+   {
+    "id": "10",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 5,
+    "fu": "D",
+    "g": "M",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "11",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 5,
+    "fu": "PD",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "12",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": null,
+    "p": 5,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "13",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 125001,
+    "p": 5,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "14",
+    "mk": "Skoda",
+    "md": "Superb",
+    "y": 2018,
+    "km": 100000,
+    "p": 100000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   }
+  ],
+  "fasit": {
+   "1": [
+    "normal",
+    100500,
+    6
+   ],
+   "2": [
+    "dyr",
+    100000,
+    6
+   ],
+   "7": [
+    null,
+    100500,
+    6
+   ],
+   "8": [
+    null,
+    null,
+    1
+   ],
+   "9": [
+    null,
+    null,
+    0
+   ],
+   "10": [
+    null,
+    null,
+    0
+   ],
+   "11": [
+    null,
+    null,
+    0
+   ],
+   "12": [
+    null,
+    null,
+    0
+   ],
+   "14": [
+    null,
+    null,
+    0
+   ]
+  }
+ },
+ "sok": {
+  "biler": [
+   {
+    "id": "1",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 200000,
+    "fu": "D",
+    "g": "A",
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   },
+   {
+    "id": "2",
+    "mk": "Tesla",
+    "md": "Model Y",
+    "y": 2021,
+    "km": 70000,
+    "p": 300000,
+    "fu": "E",
+    "g": "A",
+    "bo": "S",
+    "wd": "4",
+    "fy": "Rogaland",
+    "loc": "Stavanger",
+    "la": 58.97,
+    "lo": 5.73,
+    "sg": "F",
+    "org": "Bilhuset AS",
+    "ex": null,
+    "lvl": "billig"
+   },
+   {
+    "id": "3",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2005,
+    "km": null,
+    "p": 50000,
+    "fu": "B",
+    "g": "M",
+    "bo": null,
+    "wd": null,
+    "fy": "Oslo",
+    "loc": "Oslo",
+    "la": 59.91,
+    "lo": 10.75,
+    "sg": "P",
+    "org": null,
+    "ex": null,
+    "lvl": "dyr"
+   },
+   {
+    "id": "4",
+    "mk": "Skoda",
+    "md": "Octavia",
+    "y": 2018,
+    "km": 100000,
+    "p": 200000,
+    "fu": "PB",
+    "g": null,
+    "bo": "V",
+    "wd": "4",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": null,
+    "lo": null,
+    "sg": "M",
+    "org": "Bilhuset AS",
+    "ex": null
+   },
+   {
+    "id": "5",
+    "mk": "Toyota",
+    "md": "Yaris",
+    "y": 2015,
+    "km": 100000,
+    "p": 120000,
+    "fu": "HB",
+    "g": "A",
+    "bo": "V",
+    "wd": "F",
+    "fy": "Agder",
+    "loc": "Arendal",
+    "la": 58.46,
+    "lo": 8.77,
+    "sg": "P",
+    "org": null,
+    "ex": null
+   }
+  ],
+  "fasit": [
+   [
+    {
+     "fy": [
+      "Agder"
+     ]
+    },
+    [
+     1,
+     4,
+     5
+    ]
+   ],
+   [
+    {
+     "fy": [
+      "Agder",
+      "Oslo"
+     ],
+     "mk": [
+      "Skoda"
+     ]
+    },
+    [
+     1,
+     3,
+     4
+    ]
+   ],
+   [
+    {
+     "md": [
+      "Tesla|Model Y"
+     ]
+    },
+    [
+     2
+    ]
+   ],
+   [
+    {
+     "fu": [
+      "hybrid"
+     ]
+    },
+    [
+     5
+    ]
+   ],
+   [
+    {
+     "fu": [
+      "ladbar",
+      "el"
+     ]
+    },
+    [
+     2,
+     4
+    ]
+   ],
+   [
+    {
+     "g": "A"
+    },
+    [
+     1,
+     2,
+     5
+    ]
+   ],
+   [
+    {
+     "awd": true
+    },
+    [
+     1,
+     2,
+     4
+    ]
+   ],
+   [
+    {
+     "bo": [
+      "V"
+     ]
+    },
+    [
+     1,
+     4,
+     5
+    ]
+   ],
+   [
+    {
+     "sg": "P"
+    },
+    [
+     1,
+     3,
+     5
+    ]
+   ],
+   [
+    {
+     "sg": "F"
+    },
+    [
+     2,
+     4
+    ]
+   ],
+   [
+    {
+     "minP": 120000,
+     "maxP": 200000
+    },
+    [
+     1,
+     4,
+     5
+    ]
+   ],
+   [
+    {
+     "minY": 2018
+    },
+    [
+     1,
+     2,
+     4
+    ]
+   ],
+   [
+    {
+     "maxY": 2015
+    },
+    [
+     3,
+     5
+    ]
+   ],
+   [
+    {
+     "maxKm": 100000
+    },
+    [
+     1,
+     2,
+     4,
+     5
+    ]
+   ],
+   [
+    {
+     "level": "billig"
+    },
+    [
+     2
+    ]
+   ],
+   [
+    {
+     "from": "stavanger",
+     "maxDist": 50
+    },
+    [
+     2
+    ]
+   ],
+   [
+    {
+     "from": "stavanger",
+     "maxDist": 200
+    },
+    [
+     1,
+     2,
+     5
+    ]
+   ],
+   [
+    {
+     "maxDist": 5
+    },
+    [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   ],
+   [
+    {
+     "from": "oslo"
+    },
+    [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   ],
+   [
+    {
+     "q": " bilhuset  SKODA "
+    },
+    [
+     4
+    ]
+   ],
+   [
+    {
+     "q": "arendal"
+    },
+    [
+     1,
+     4,
+     5
+    ]
+   ]
+  ]
+ }
+}

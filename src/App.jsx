@@ -1,139 +1,125 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Car, Gauge, Heart, LayoutDashboard, List, Map as MapIcon } from "lucide-react";
-import { AppContext, applyFilters, loadData } from "./lib/data.js";
-import { analyzeAll, energyPrices } from "./lib/analysis.js";
-import {
-  assumptionsStore, compareStore, favoritesStore, filtersStore, notesStore, profileStore, settingsStore, useStore, weightsStore,
-} from "./lib/store.js";
-import Header from "./components/Header.jsx";
-import ProfileBar from "./components/ProfileBar.jsx";
-import FilterBar from "./components/FilterBar.jsx";
-import Dashboard from "./components/Dashboard.jsx";
-import ListView from "./components/ListView.jsx";
-import MapView from "./components/MapView.jsx";
-import MarketView from "./components/MarketView.jsx";
-import CarDrawer from "./components/CarDrawer.jsx";
-import CompareModal, { CompareTray } from "./components/Compare.jsx";
-import ChatPanel from "./components/ChatPanel.jsx";
-import SettingsModal from "./components/SettingsModal.jsx";
-import IntroModal from "./components/IntroModal.jsx";
-import BriefCard from "./components/BriefCard.jsx";
-import { Empty, Spinner } from "./components/ui.jsx";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppCtx, useData } from "./lib/data.js";
+import { compareStore, filtersStore, notesStore, savedStore, settingsStore, sharedStore, useStore, votesStore } from "./lib/store.js";
+import { dateY, num } from "./lib/format.js";
+import { SYNC_URL } from "./config.js";
+import { pull, push, validCode } from "./lib/shared.js";
+import { bilder } from "./components/ui.jsx";
+import Front from "./components/Front.jsx";
+import Cars from "./components/Cars.jsx";
+import Models from "./components/Models.jsx";
+import Trends from "./components/Trends.jsx";
+import Gone from "./components/Gone.jsx";
+import Saved from "./components/Saved.jsx";
+import Compare from "./components/Compare.jsx";
+import Weekly from "./components/Weekly.jsx";
+import Profile from "./components/Profile.jsx";
+import { Join } from "./components/Shared.jsx";
+import Detail from "./components/Detail.jsx";
+import Chat from "./components/Chat.jsx";
+import Settings from "./components/Settings.jsx";
 
-const VIEWS = [
-  ["dashbord", "Dashbord", LayoutDashboard],
-  ["liste", "Biler", List],
-  ["kart", "Kart", MapIcon],
-  ["favoritter", "Favoritter", Heart],
-  ["marked", "Marked og priser", BarChart3],
-];
+const TABS = [["forside", "Forside"], ["ukens", "Ukens"], ["biler", "Biler"], ["kart", "Kart"], ["modeller", "Modeller"], ["utvikling", "Utvikling"], ["borte", "Borte"], ["lagret", "Lagret"]];
+const VIEW = { forside: Front, ukens: Weekly, biler: Cars, kart: Cars, modeller: Models, utvikling: Trends, borte: Gone, lagret: Saved, sammenlign: Compare };
+
+// Adressen er #fane eller #fane/finnkode, så tilbakeknappen og bokmerker virker
+const readHash = () => {
+  const [t, id] = window.location.hash.slice(1).split("/");
+  return { tab: Object.hasOwn(VIEW, t) ? t : "forside", id: id || null, invite: t === "bli-med" && validCode(id) ? id : null };
+};
 
 export default function App() {
-  const [data, setData] = useState(null);
-  const [settings, setSettings] = useStore(settingsStore);
-  const [profile, setProfile] = useStore(profileStore);
-  const [weights, setWeights] = useStore(weightsStore);
-  const [assumptions, setAssumptions] = useStore(assumptionsStore);
+  const d = useData();
+  const [{ tab, id, invite }, setRoute] = useState(readHash);
   const [filters, setFilters] = useStore(filtersStore);
-  const [favorites, setFavorites] = useStore(favoritesStore);
-  const [compare, setCompare] = useStore(compareStore);
+  const [saved, setSaved] = useStore(savedStore);
   const [notes, setNotes] = useStore(notesStore);
-  const [view, setView] = useState("dashbord");
-  const [openId, setOpenId] = useState(null);
-  const [compareOpen, setCompareOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
+  const [settings, setSettings] = useStore(settingsStore);
+  const [votes, setVotes] = useStore(votesStore);
+  const [shared, setShared] = useStore(sharedStore);
+  const [compare, setCompare] = useStore(compareStore);
+  const [partner, setPartner] = useState(null);
+  const [syncState, setSyncState] = useState("");
+  const [ready, setReady] = useState(""); // koden der egen side av listen er hentet, så vi aldri skriver over den med en tom
+  const [chat, setChat] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [introOpen, setIntroOpen] = useState(!settings.seenIntro);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [sysDark, setSysDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
 
-  useEffect(() => { loadData().then(setData); }, []);
-
-  // Tema
   useEffect(() => {
-    const apply = () => {
-      const t = settings.theme;
-      const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-      document.documentElement.classList.toggle("dark", dark);
-    };
-    apply();
-    const mq = matchMedia("(prefers-color-scheme: dark)");
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, [settings.theme]);
+    const on = () => setRoute(readHash());
+    window.addEventListener("hashchange", on);
+    const mq = matchMedia("(prefers-color-scheme: dark)"), dark = e => setSysDark(e.matches);
+    mq.addEventListener("change", dark);
+    return () => { window.removeEventListener("hashchange", on); mq.removeEventListener("change", dark); };
+  }, []);
+  const theme = settings.theme === "system" ? (sysDark ? "dark" : "light") : settings.theme;
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
 
-  const listings = data?.listings || [];
-  const market = data?.market || {};
-  const meta = data?.meta || {};
-  const E = useMemo(() => energyPrices(market, assumptions, profile), [market, assumptions, profile]);
+  // Felles liste: hver person skriver bare sin egen side, så ingen kan overskrive den andre
+  const { code, slot, name } = shared;
+  useEffect(() => {
+    if (!SYNC_URL || !code) { setPartner(null); setReady(""); return; }
+    let on = true;
+    const other = slot === "a" ? "b" : "a";
+    const load = () => document.visibilityState === "visible" && pull(SYNC_URL, code, other).then(p => { if (on) { setPartner(p); setSyncState("ok"); } }).catch(() => on && setSyncState("feil"));
+    pull(SYNC_URL, code, slot).then(p => {
+      if (!on) return;
+      if (p) { setVotes(v => ({ ...p.votes, ...v })); setSaved(l => [...new Set([...l, ...p.saved])]); }
+      setReady(code);
+    }).catch(() => on && setSyncState("feil"));
+    load();
+    const t = setInterval(load, 60000);
+    document.addEventListener("visibilitychange", load);
+    return () => { on = false; clearInterval(t); document.removeEventListener("visibilitychange", load); };
+  }, [code, slot, setVotes, setSaved]);
+  useEffect(() => {
+    if (!SYNC_URL || !code || ready !== code) return;
+    const t = setTimeout(() => push(SYNC_URL, code, slot, { name, votes, saved }).then(() => setSyncState("ok")).catch(() => setSyncState("feil")), 1500);
+    return () => clearTimeout(t);
+  }, [code, slot, name, votes, saved, ready]);
+  const setVote = useCallback((x, v) => setVotes(({ [x]: old, ...rest }) => (old === v ? rest : { ...rest, [x]: v })), [setVotes]);
 
-  // Tunge beregninger bruker utsatte verdier, så glidebrytere og skriving føles raske
-  const dProfile = useDeferredValue(profile);
-  const dWeights = useDeferredValue(weights);
-  const dAssump = useDeferredValue(assumptions);
-  const dFilters = useDeferredValue(filters);
-  const dE = useDeferredValue(E);
-  const A = useMemo(() => analyzeAll(listings, dProfile, dWeights, dAssump, dE), [listings, dProfile, dWeights, dAssump, dE]);
-  const filtered = useMemo(() => applyFilters(listings, A, dFilters), [listings, A, dFilters]);
-  const favList = useMemo(() => applyFilters(listings, A, { sort: dFilters.sort }, favorites, true), [listings, A, dFilters.sort, favorites]);
-  const busy = dProfile !== profile || dWeights !== weights || dFilters !== filters || dAssump !== assumptions;
+  const go = useCallback(t => { window.location.hash = t; }, []);
+  const open = useCallback(x => { window.location.hash = `${readHash().tab}/${x}`; }, []);
+  const close = useCallback(() => { window.location.hash = readHash().tab; }, []);
+  const toggleSaved = useCallback(x => setSaved(l => (l.includes(x) ? l.filter(y => y !== x) : [x, ...l])), [setSaved]);
+  // En bil med flere annonser finnes på alle finnkodene sine
+  const byId = useMemo(() => new Map([...(d.gone || []).map(c => [c.id, c]), ...(d.cars || []).flatMap(c => [...c.also.map(x => [x, c]), [c.id, c]])]), [d.cars, d.gone]);
 
-  const openListing = useCallback(id => setOpenId(id), []);
-  const byId = useMemo(() => new Map(listings.map(l => [l.id, l])), [listings]);
-  const ctx = {
-    listings, byId, market, meta, brief: data?.brief, A, filtered, E,
-    profile, setProfile, weights, setWeights, assumptions, setAssumptions, filters, setFilters,
-    favorites, setFavorites, compare, setCompare, notes, setNotes, settings, setSettings,
-    openListing, setView, view, openSettings: () => setSettingsOpen(true), openChat: () => setChatOpen(true),
-    openCompare: () => setCompareOpen(true),
-  };
-  const ctxRef = useRef(ctx);
-  ctxRef.current = ctx;
-  ctx.getCtx = () => ctxRef.current;
+  const ctx = { ...d, tab, filters, setFilters, saved, toggleSaved, notes, setNotes, votes, setVote, shared, setShared, partner, syncState, compare, setCompare, byId, go, open, close, theme, setSettingsOpen, setProfileOpen };
+  const ref = useRef(ctx);
+  ref.current = ctx;
+  ctx.getCtx = useCallback(() => ref.current, []);
 
-  const open = openId ? byId.get(openId) : null;
-
+  const View = VIEW[tab], car = id && byId.get(id);
+  const front = d.cars && (tab === "forside" || (tab === "ukens" && d.weeks?.length));
+  const navTab = tab === "sammenlign" ? "lagret" : tab;
   return (
-    <AppContext.Provider value={ctx}>
-      <div className="min-h-screen">
-        <Header onSettings={() => setSettingsOpen(true)} onChat={() => setChatOpen(o => !o)} onHelp={() => setIntroOpen(true)} />
-        <main className={`mx-auto max-w-[1440px] space-y-4 px-4 pb-24 pt-4 transition-[padding] ${chatOpen ? "lg:pr-[440px]" : ""}`}>
-          {!data ? (
-            <div className="flex items-center justify-center gap-2 py-24 text-ink2"><Spinner /> Laster biler …</div>
-          ) : !listings.length ? (
-            <Empty icon={Car} title="Ingen data ennå">
-              Dataene hentes automatisk av GitHub to ganger i døgnet. Første innhenting tar en stund – sjekk igjen om litt.
-            </Empty>
-          ) : (
-            <>
-              <ProfileBar />
-              <BriefCard />
-              <nav className="flex items-center gap-1 overflow-x-auto no-scrollbar" aria-label="Visning">
-                {VIEWS.map(([id, label, Icon]) => (
-                  <button key={id} onClick={() => setView(id)} aria-pressed={view === id}
-                    className={`btn shrink-0 ${view === id ? "bg-ink text-surface" : "text-ink2 hover:bg-ink/5"}`}>
-                    <Icon className="h-4 w-4" aria-hidden />{label}
-                    {id === "favoritter" && favorites.length > 0 && <span className="num rounded-full bg-accent px-1.5 text-[10px] text-white">{favorites.length}</span>}
-                  </button>
-                ))}
-                {busy && <span className="ml-2 inline-flex items-center gap-1.5 text-xs text-muted"><Gauge className="h-3.5 w-3.5 animate-pulse" /> Regner …</span>}
-              </nav>
-              {["dashbord", "liste", "kart"].includes(view) && <FilterBar count={filtered.length} />}
-              {view === "dashbord" && <Dashboard items={filtered} />}
-              {view === "liste" && <ListView items={filtered} />}
-              {view === "kart" && <MapView items={filtered} />}
-              {view === "favoritter" && (favList.length ? <ListView items={favList} /> : (
-                <Empty icon={Heart} title="Ingen favoritter ennå">Trykk på hjertet på en bil for å lagre den her. Favorittene lagres i denne nettleseren.</Empty>
-              ))}
-              {view === "marked" && <MarketView items={filtered} />}
-            </>
-          )}
-        </main>
-        <CompareTray />
-        {open && <CarDrawer l={open} onClose={() => setOpenId(null)} />}
-        {compareOpen && <CompareModal onClose={() => setCompareOpen(false)} />}
-        {chatOpen && <ChatPanel onClose={() => setChatOpen(false)} />}
-        {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
-        {introOpen && <IntroModal onClose={() => { setIntroOpen(false); setSettings(s => ({ ...s, seenIntro: true })); }} />}
-      </div>
-    </AppContext.Provider>
+    <AppCtx.Provider value={ctx}>
+      <a className="hopp" href="#innhold" onClick={e => { e.preventDefault(); document.getElementById("innhold").focus(); }}>Hopp til innholdet</a>
+      <header className={`topp ${front ? "over-bilde" : ""}`}>
+        <a className="ordmerke" href="#forside">Bilscreener <span>Sør-Norge</span></a>
+        <nav aria-label="Faner">{TABS.map(([t, n]) => <a key={t} href={`#${t}`} aria-current={navTab === t ? "page" : undefined}>{n}{t === "lagret" && saved.length > 0 && <sup>{saved.length}</sup>}</a>)}</nav>
+        <div className="topp-valg"><button type="button" onClick={() => setChat(c => !c)} aria-expanded={chat}>Spør</button><button type="button" aria-label={theme === "dark" ? "Bytt til lyst" : "Bytt til mørkt"} onClick={() => setSettings(s => ({ ...s, theme: theme === "dark" ? "light" : "dark" }))}>{theme === "dark" ? "Lyst" : "Mørkt"}</button></div>
+      </header>
+      <main id="innhold" tabIndex={-1}>
+        {d.error ? <div className="side"><h1 className="tittel">Fikk ikke hentet bilene</h1><p>{d.error}. Prøv å laste siden på nytt.</p></div>
+          : !d.cars ? <div className="side"><p className="tom" role="status">Henter bilene …</p></div>
+          : <View key={tab === "kart" ? "biler" : tab} map={tab === "kart"} />}
+      </main>
+      <footer className="bunn">
+        <p>{d.meta && <>Oppdatert {dateY(d.meta.updated)}. {num(d.meta.count)} biler til salgs, {num(d.meta.read)} med lest annonseside.{d.meta.stale && ` Siste innhenting var ikke fullstendig for ${d.meta.failed.join(", ")}.`}</>}</p>
+        <p>Prisene er annonsepriser fra Finn, ikke salgspriser. Drivstoffpriser og bilbestand fra SSB, strømpriser fra hvakosterstrommen.no, kart fra OpenStreetMap. Sjekk bilen på verksted og i Statens vegvesen før du kjøper.</p>
+        <details><summary>Bilder</summary><ul>{Object.entries(bilder).map(([k, b]) => <li key={k}><a href={b.page} target="_blank" rel="noreferrer">{b.alt}</a>, {b.credit}, {b.license}</li>)}</ul></details>
+        <div className="knapper"><button type="button" className="lenke" onClick={() => setProfileOpen(true)}>Kjøreprofil</button><button type="button" className="lenke" onClick={() => setSettingsOpen(true)}>Innstillinger</button></div>
+      </footer>
+      {car && <Detail key={car.id} c={car} />}
+      {invite && SYNC_URL && invite !== code && <Join code={invite} onDone={() => go("lagret")} />}
+      {chat && <Chat onClose={() => setChat(false)} />}
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {profileOpen && <Profile onClose={() => setProfileOpen(false)} />}
+    </AppCtx.Provider>
   );
 }

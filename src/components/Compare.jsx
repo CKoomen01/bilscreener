@@ -1,90 +1,72 @@
-import { ArrowLeftRight, X } from "lucide-react";
-import { useApp } from "../lib/data.js";
-import { FUELS, SOURCE, VERDICT, WD } from "../lib/analysis.js";
-import { kr, num, pct } from "../lib/format.js";
-import { Modal } from "./ui.jsx";
-import { Thumb, title } from "./ListView.jsx";
+import { useMemo, useState } from "react";
+import { useApp, useDet } from "../lib/data.js";
+import { BODY, FUEL, GEAR, SELLER, WD, lastCut } from "../lib/logic.js";
+import { runningCost } from "../lib/kost.js";
+import { bargaining, best, daysOut } from "../lib/more.js";
+import { costsStore, profileStore, useStore } from "../lib/store.js";
+import { dateY, kr, num, pct, plural, today } from "../lib/format.js";
+import { CarImg, Level, Toggle, place } from "./ui.jsx";
+import { Vote } from "./Extras.jsx";
+import { ListTabs } from "./Saved.jsx";
 
-/** Flytende linje nederst når biler er valgt for sammenligning */
-export function CompareTray() {
-  const { compare, setCompare, byId, openCompare } = useApp();
-  const cars = compare.map(id => byId.get(id)).filter(Boolean);
-  if (!cars.length) return null;
+// [navn, verdi(bil, fakta, kostnad), visning, retning]. Retning: -1 lavest er best, 1 høyest er best, 0 ikke bedre eller dårligere
+const ROWS = [
+  ["Pris", c => c.p, kr, -1],
+  ["Mot lignende biler", c => (c.level?.lvl ? c.level.diff : null), (v, c) => <Level c={c} />, -1],
+  ["Årsmodell", c => c.y, String, 1],
+  ["Kilometer", c => c.km, num, -1],
+  ["Bruk per måned", (c, d, k) => k && Math.round(k.month / 50) * 50, kr, -1],
+  ["Bruk per km", (c, d, k) => k && Math.round(k.perKm * 100) / 100, v => `${v.toLocaleString("nb-NO", { minimumFractionDigits: 2 })} kr`, -1],
+  ["Drivstoff", c => FUEL[c.fu], String, 0],
+  ["Girkasse", c => GEAR[c.g], String, 0],
+  ["Hjuldrift", c => WD[c.wd], String, 0],
+  ["Karosseri", c => BODY[c.bo], String, 0],
+  ["Effekt", (c, d) => d?.hk, v => `${v} hk`, 0],
+  ["Rekkevidde", c => c.r, v => `${num(v)} km`, 1],
+  ["Tilhengervekt", (c, d) => d?.trailer, v => `${num(v)} kg`, 1],
+  ["Bagasjerom", (c, d) => d?.boot, v => `${num(v)} liter`, 1],
+  ["Eiere", (c, d) => d?.owners, String, -1],
+  ["Neste EU-kontroll", (c, d) => d?.eu, dateY, 0],
+  ["Garanti", c => c.w, v => `${v} måneder`, 1],
+  ["Omregistrering", (c, d) => d?.omreg, kr, -1],
+  ["Selger", c => c.org || SELLER[c.sg], String, 0],
+  ["Sted", place, String, 0],
+  ["Dager ute", c => (c.status ? null : daysOut(c, today())), num, 0],
+  ["Satt ned", c => lastCut(c)?.drop, v => pct(v, 1), 0],
+  ["Nevnt i annonsen", (c, d) => d?.ord?.join(", "), String, 0],
+];
+
+export default function Compare() {
+  const { compare, setCompare, byId, cars, gone, market, saved, open, go, notes } = useApp();
+  const [P] = useStore(profileStore);
+  const [C] = useStore(costsStore);
+  const [diff, setDiff] = useState(false);
+  const list = compare.map(id => byId.get(id)).filter(Boolean), det = useDet(list.map(c => c.id));
+  const rest = saved.filter(id => byId.has(id) && !compare.includes(id));
+  const room = useMemo(() => list.map(c => bargaining(c, det[c.id], cars, gone, today())), [compare, det, cars, gone]);
+  const cost = list.map(c => runningCost(c, det[c.id], P, C, market, +today().slice(0, 4)));
+  const rows = ROWS.map(([name, get, show, dir]) => { const vals = list.map((c, i) => get(c, det[c.id], cost[i])); return { name, vals, show, top: best(vals, dir), same: new Set(vals.map(v => JSON.stringify(v ?? null))).size < 2 }; });
   return (
-    <div className="fixed inset-x-0 bottom-3 z-[950] flex justify-center px-3">
-      <div className="flex max-w-full items-center gap-2 overflow-x-auto rounded-xl border border-line bg-surface/95 p-2 shadow-2xl backdrop-blur no-scrollbar">
-        {cars.map(l => (
-          <span key={l.id} className="chip shrink-0 bg-raised py-1 text-xs">
-            {title(l)} {l.y}
-            <button className="text-muted hover:text-ink" onClick={() => setCompare(c => c.filter(x => x !== l.id))} aria-label="Fjern"><X className="h-3 w-3" /></button>
-          </span>
-        ))}
-        <button className="btn-primary shrink-0" disabled={cars.length < 2} onClick={openCompare}><ArrowLeftRight className="h-4 w-4" /> Sammenlign {cars.length}</button>
-        <button className="btn-ghost shrink-0 text-xs" onClick={() => setCompare([])}>Tøm</button>
+    <div className="side">
+      <ListTabs at="sammenlign" />
+      <h1 className="tittel">Side om side</h1>
+      {!list.length ? <p className="ingress">Legg til så mange biler du vil med knappen «Sammenlign» på en bil.</p> : <p className="ingress">{plural(list.length, "bil", "biler")}. Den beste verdien i hver rad er merket.</p>}
+      <div className="knapper">
+        {rest.length > 0 && <button type="button" className="knapp" onClick={() => setCompare(c => [...c, ...rest])}>Legg til {plural(rest.length, "lagret bil", "lagrede biler")}</button>}
+        <button type="button" className="knapp lys" onClick={() => go("biler")}>Finn flere</button>
+        {list.length > 0 && <button type="button" className="lenke" onClick={() => setCompare([])}>Tøm listen</button>}
+        {list.length > 1 && <Toggle on={diff} set={setDiff}>Bare det som er ulikt</Toggle>}
       </div>
-    </div>
-  );
-}
-
-export default function CompareModal({ onClose }) {
-  const { compare, byId, A, openListing } = useApp();
-  const cars = compare.map(id => byId.get(id)).filter(Boolean);
-  const rows = [
-    ["Score", l => A[l.id].score, (a, b) => b - a, v => `${v}/100`],
-    ["Vurdering", l => VERDICT[A[l.id].verdict].label, null, v => v],
-    ["Pris (inkl. ev. import)", l => A[l.id].effPrice, (a, b) => a - b, kr],
-    ["Markedsverdi", l => A[l.id].est, null, kr],
-    ["Avvik fra marked", l => A[l.id].disc, (a, b) => b - a, v => (v == null ? "–" : `${pct(Math.abs(v), 0)} ${v > 0 ? "under" : "over"}`)],
-    ["Årsmodell", l => l.y, (a, b) => b - a, v => v],
-    ["Kilometer", l => l.km, (a, b) => a - b, num],
-    ["Km per år", l => A[l.id].perYear, (a, b) => a - b, num],
-    ["Drivstoff", l => FUELS[l.fu]?.label, null, v => v],
-    ["Hjuldrift", l => WD[l.wd] || "–", null, v => v],
-    ["Effekt", l => l.hk, (a, b) => b - a, v => (v ? `${v} hk` : "–")],
-    ["Rekkevidde", l => (l.fu === "E" ? l.r : null), (a, b) => b - a, v => (v ? `${v} km` : "–")],
-    ["Brukskostnad / mnd", l => A[l.id].rc.perMonth, (a, b) => a - b, kr],
-    ["Verditap / år", l => A[l.id].rc.dep, (a, b) => a - b, kr],
-    ["Eierkostnad / mnd", l => A[l.id].rc.totalMonth, (a, b) => a - b, kr],
-    ["Pålitelighet", l => A[l.id].rel, (a, b) => b - a, v => `${v}/100`],
-    ["Garanti", l => l.w || 0, (a, b) => b - a, v => (v ? `${v} mnd` : "–")],
-    ["Kilde / sted", l => `${SOURCE[l.s]} · ${l.loc || ""}`, null, v => v],
-  ];
-  return (
-    <Modal title="Sammenlign biler" onClose={onClose} wide>
-      <div className="overflow-x-auto scroll-thin">
-        <table className="w-full text-sm">
-          <thead>
-            <tr>
-              <th />
-              {cars.map(l => (
-                <th key={l.id} className="min-w-[150px] p-1 text-left align-top">
-                  <button className="block w-full text-left" onClick={() => { onClose(); openListing(l.id); }}>
-                    <Thumb l={l} w={240} className="mb-1 aspect-[16/10] rounded-md" />
-                    <div className="text-xs font-semibold leading-tight">{title(l)}</div>
-                    <div className="truncate text-[11px] font-normal text-muted">{l.sp}</div>
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
+      {list.length > 0 && (
+        <div className="rulle"><table className="tabell side-om-side">
+          <thead><tr><td />{list.map(c => <th key={c.id} scope="col"><div className="sammen-bilde"><CarImg c={c} /><button type="button" aria-label={`Fjern ${c.name}`} onClick={() => setCompare(l => l.filter(x => x !== c.id))}>×</button></div><button type="button" className="sammen-navn" onClick={() => open(c.id)}>{c.name}</button>{c.status && <small className="dempet">Borte fra Finn</small>}</th>)}</tr></thead>
           <tbody>
-            {rows.map(([label, get, better, fmt]) => {
-              const vals = cars.map(get);
-              const nums = vals.filter(v => typeof v === "number");
-              const best = better && nums.length > 1 ? [...nums].sort(better)[0] : null;
-              return (
-                <tr key={label} className="border-t border-line/60">
-                  <td className="whitespace-nowrap py-1.5 pr-3 text-xs text-ink2">{label}</td>
-                  {vals.map((v, i) => (
-                    <td key={i} className={`num py-1.5 pr-2 text-xs ${best != null && v === best ? "font-semibold text-up" : ""}`}>{v == null ? "–" : fmt(v)}</td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-3 text-[11px] text-muted">Grønt = best i sammenligningen.</p>
-    </Modal>
+            {rows.filter(r => !diff || !r.same).map(r => <tr key={r.name}><th scope="row">{r.name}</th>{r.vals.map((v, i) => <td key={list[i].id} className={r.top != null && v === r.top ? "best" : ""}>{v == null || v === "" ? "–" : r.show(v, list[i])}{r.top != null && v === r.top && <span className="sr"> (best)</span>}</td>)}</tr>)}
+            <tr><th scope="row">Forhandlingsrom</th>{room.map((b, i) => <td key={list[i].id}>{b ? { godt: "Godt", noe: "Noe", lite: "Lite" }[b.room] : "–"}</td>)}</tr>
+            <tr><th scope="row">Din mening</th>{list.map(c => <td key={c.id}><Vote id={c.id} /></td>)}</tr>
+            {list.some(c => notes[c.id]) && <tr><th scope="row">Notat</th>{list.map(c => <td key={c.id}>{notes[c.id] || "–"}</td>)}</tr>}
+          </tbody></table></div>)}
+      {list.length > 0 && <p className="fotnote">Strek betyr at annonsen ikke oppgir det, ikke at bilen mangler det. Bruk er regnet av kjøreprofilen din.</p>}
+    </div>
   );
 }

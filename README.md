@@ -1,42 +1,100 @@
-# Bilscreener 🚗
+# Bilscreener Sør-Norge
 
-Finn det beste bruktbilkjøpet i Norge. Siden henter alle personbiler til salgs på **Finn.no**, brukte elbiler fra **Blocket.se** og auksjoner fra **KVD** (Sverige) to ganger i døgnet. Hver bil får en **score 0–100** basert på pris mot markedsverdi, kilometerstand, modell/pålitelighet, brukskostnad og trygghet. Brukskostnaden regnes med dagens bensin-, diesel- og strømpriser og din egen kjøreprofil.
+Oversikt over bruktbiler til salgs på Finn i Rogaland, Agder, Vestland, Oslo, Akershus, Østfold, Buskerud, Vestfold, Telemark og Innlandet: https://ckoomen01.github.io/bilscreener/
 
-**Nettside:** https://ckoomen01.github.io/bilscreener/
+- Alle fylkene stiller likt, og ingenting er filtrert fra start.
+- Hver bil merkes Billig, Normal eller Dyr mot lignende biler som ligger ute nå: samme merke, modell, drivstoff og girkasse, høyst ett årsmodell unna og innenfor ±25 % på kilometer. Grensene er 8 % under og over medianen. Med færre enn fem lignende settes ikke noe merke, og kriteriene utvides aldri.
+- Nye biler, auksjon, leasing og biler med skade vises, men holdes utenfor sammenligningen.
+- En pris mer enn halvparten under lignende biler gir et varsel om feil eller svindel, ikke merket Billig.
+- Kjøreprofilen viser hva en bil koster å bruke. Den påvirker ikke prisnivået.
 
-## Funksjoner
+## Datakilder
 
-- **Dashbord:** beste kjøp akkurat nå, verdikart (pris mot markedsverdi), vinner i hver kategori og nøkkeltall.
-- **Søk og filtre:** fritekst, merke, modell, drivstoff, karosseri, 4×4, pris, årsmodell, km, girkasse, rekkevidde, effekt, seter, kilde, selger, salgsform, fylke, avstand fra by, maks brukskostnad, minimum score, garanti, servicehefte, hengerfeste, prisnedsatt og nye annonser. Standard sortering er billigst først.
-- **Din kjøring (påvirker rangeringen):** km per år, andel landevei, turer Stavanger–Bergen (ferje og bom), hjemmelading, strømsone og strømavtale (spot med strømstøtte eller Norgespris), bompasseringer og om verditap skal telle med.
-- **Vekting:** du bestemmer hvor mye pris, km, modell, drift og trygghet skal telle.
-- **Hver bil:** markedsverdi med usikkerhetsbånd og de mest like bilene, brukskostnad linje for linje, verditap, eierkostnad over flere år, importregnestykke for svenske biler, utstyr, beskrivelse, notater og budkalkulator.
-- **AI (Gemini):** AI-vurdering av hver bil (søker etter kjente feil for modellen og årsmodellen), en AI-agent som filtrerer og sammenligner for deg, og en daglig AI-oppsummering.
-- Favoritter, sammenligning av opptil fire biler, kart, markedsvisning med drivstoff- og strømpriser og modellstatistikk.
+| Kilde | Brukes til |
+|---|---|
+| Finn.no | Annonser til salgs |
+| SSB | Pumpepriser og bilbestand |
+| hvakosterstrommen.no | Strømpriser |
+| OpenStreetMap | Kart |
+| Wikimedia Commons | Bilder av fylkene, kreditert på siden |
 
-## Slik fungerer det
+### Begrensninger
 
-| Del | Hva |
-| --- | --- |
-| `scripts/vend.py` | Finn og Blocket bruker samme plattform. Henteren bruker sidenes interne søke-API. Søket deles opp etter karosseri, hjuldrift, drivstoff og prisintervaller til hver del har under 2 500 treff. |
-| `scripts/kvd.py` | KVD sitt åpne auksjons-API. Brukes for forventet sluttpris, forbruk, CO₂ og antall eiere. |
-| `scripts/prices.py` | Drivstoffpriser fra SSB (tabell 09654), spotpris per strømsone fra hvakosterstrommen.no og valuta fra Norges Bank. |
-| `scripts/valuation.py` | Hierarkisk ridge-regresjon på log(pris) i nivåene marked → merke → modell → drivstoff, med leave-one-out. Gir markedsverdi, spredning og verditap per år og per 10 000 km. |
-| `scripts/fetch_data.py` | Kjører alt, fjerner duplikater (samme regnr.), finner fylke og henter detaljsider (effekt, vekt, EU-kontroll, utstyr). Rogaland og Vestland prioriteres. |
-| `src/lib/analysis.js` | Forbruk, brukskostnad, importkostnad og score. Alt regnes i nettleseren og oppdateres med en gang. |
-| `.github/workflows/update.yml` | Kjører kl. 04 og 14 UTC. Tilstanden lagres i grenen `data`, og siden publiseres på GitHub Pages. |
+- Prisene er **annonsepriser, ikke salgspriser**.
+- En annonse som forsvinner, er ikke nødvendigvis en solgt bil. Den regnes som borte når den mangler i to fulle innhentinger.
+- Utstyr, motor og tilstand er ikke med i sammenligningen.
+- Annonsesidene leses litt etter litt. Biler som ikke er lest, mangler blant annet hjuldrift og karosseri.
+- Dager uten fullstendig innhenting vises som hull.
 
-## Gemini-nøkkel
+### Finns regler
 
-- **I nettsiden:** ⚙️ → lim inn nøkkelen fra [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Den lagres bare i nettleseren din.
-- **Daglig AI-oppsummering:** legg nøkkelen inn som repo-secret `GEMINI_API_KEY`. Nøkkelen skal aldri stå i koden.
+Finns `robots.txt` tillater ikke systematisk automatisert bruk uten samtykke. Eieren kjører innhentingen på egen risiko: én gang i døgnet, minst 1,2 sekunder mellom hver forespørsel, og bare søket og annonsesidene. All henting stopper hvis Finn svarer med sperre (403 eller 429). Titler og annonsetekster lagres og publiseres ikke. Registrerings- og understellsnummer brukes bare til å kjenne igjen biler, og lagres bare som nøklede avtrykk.
 
-## Kjør lokalt
+## Den daglige kjøringen
+
+`.github/workflows/update.yml` starter kl. 02.10 UTC (03.10 norsk vintertid). GitHub kan starte den noe senere, og den tar en til to timer.
+
+1. Loggen hentes fra grenen `data`. Kan den ikke leses, stopper kjøringen før innhenting.
+2. `scripts/fetch_data.py` henter alle bilene, leser inntil 1800 nye annonsesider og regner ut datasettet.
+3. Loggen lagres i grenen `data`, men aldri hvis den har færre biler enn før.
+4. `scripts/mail.py` sender e-post.
+5. Testene kjøres, og siden bygges og publiseres.
+
+Et nytt forsøk starter kl. 07.50 UTC. Det gjør ingenting når alle fylkene er hentet den dagen. Ved push til `main` publiseres ny kode med lagrede data, uten innhenting fra Finn.
+
+Kjør manuelt: **Actions > Hent bildata og publiser > Run workflow**.
+
+## Hemmeligheter
+
+Legges inn under **Settings > Secrets and variables > Actions > New repository secret**. Mangler de, kjører resten som vanlig.
+
+| Navn | Verdi |
+|---|---|
+| `BIL_NOKKEL` | En lang, tilfeldig tekst du lager selv. Gjør at biler som er lagt ut på nytt, blir kjent igjen. Skal ikke endres siden |
+| `GMAIL_USER` | Gmail-adressen som sender |
+| `GMAIL_APP_PASSWORD` | App-passordet for kontoen |
+| `ALERT_TO` | Adressen som skal få e-posten |
+| `SOK` | Søket ditt. Velg filtre under «Biler» og kopier koden derfra |
+| `LAGREDE` | Valgfritt. Kopier listen fra «Lagret» for å få beskjed om ny pris eller borte annonse |
+
+E-posten kommer høyst én gang om dagen, med høyst 15 biler: nye treff og priskutt i søket, endringer i lagrede biler, og beskjed når innhentingen feiler og når den virker igjen. Første kjøring med `SOK` er bare et utgangspunkt. Søk og biler skrives aldri til loggen.
+
+Test oppsettet med **Run workflow** og kryss for test-e-post.
+
+## Kjøre lokalt
 
 ```bash
+npm install
 pip install -r scripts/requirements.txt
-python scripts/fetch_data.py --out public/data --cache cache   # ca. 30–60 min første gang
-npm install && npm run dev
+
+python scripts/fetch_data.py --out public/data --cache cache/state --offline   # regn på nytt uten å hente noe
+python scripts/fetch_data.py --out public/data --cache cache/state --fylker Oslo --max-items 20   # liten innhenting
+npm run dev
+
+python scripts/mail.py --dry-run epost.html   # forhåndsvis e-posten uten å sende
+
+python -m unittest discover -s tests -p "test_*.py"
+npm test
 ```
 
-Tallene er estimater basert på annonsepriser og er ikke takst eller finansiell rådgivning. Pålitelighetstallene er skjønnsmessige. Prøvekjør bilen og sjekk servicehistorikk, EU-kontroll og heftelser før du kjøper. For elbil bør du også få en batteritest.
+## Mapper
+
+| Mappe | Innhold |
+|---|---|
+| `scripts/` | Innhenting, beregning og e-post (Python) |
+| `src/` | Nettsiden (React og Vite) |
+| `public/data/` | Datafilene siden leser. Lages av `fetch_data.py` og ligger ikke i `main` |
+| `cache/` | Lokal kopi av grenen `data` |
+| `deling/` | Lagring for felles liste (Cloudflare Worker med KV) |
+| `tests/` | Tester. `felles_fasit.json` prøves mot både Python og JavaScript |
+| `docs/` | Spesifikasjon |
+
+`scripts/overgang.py` ble brukt én gang for å ta med prishistorikken fra 2026.
+
+## Felles liste
+
+Innholdet krypteres i nettleseren, og nøkkelen finnes bare i invitasjonslenken. Funksjonen er skjult til adressen står i `src/config.js`. Slik settes den opp:
+
+1. `npx wrangler kv namespace create LISTER` i `deling/`, og lim inn id-en i `wrangler.toml`.
+2. `npx wrangler deploy`.
+3. Sett adressen i `src/config.js`.
