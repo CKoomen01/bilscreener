@@ -93,8 +93,8 @@ npm test
 
 ## Felles liste
 
-Innholdet krypteres i nettleseren, og nøkkelen finnes bare i invitasjonslenken. Funksjonen er skjult til adressen står i `src/config.js`. Slik settes den opp:
+Innholdet krypteres i nettleseren, og nøkkelen finnes bare i invitasjonslenken. Tjenesten er satt opp, og adressen står i `src/config.js`. Slik settes den opp på nytt:
 
-1. `npx wrangler kv namespace create LISTER` i `deling/`, og lim inn id-en i `wrangler.toml`.
+1. `npx wrangler kv namespace create bilscreener-liste` i `deling/`, og lim inn id-en i `wrangler.toml`.
 2. `npx wrangler deploy`.
 3. Sett adressen i `src/config.js`.

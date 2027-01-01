@@ -5,4 +5,4 @@ compatibility_date = "2026-10-01"
 
 [[kv_namespaces]]
 binding = "LISTER"
-id = "" # settes når lageret er opprettet
+id = "4eece665b01d4fe1a457766a5c1466d0"
