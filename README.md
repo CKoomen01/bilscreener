@@ -59,7 +59,7 @@ Legges inn under **Settings > Secrets and variables > Actions > New repository s
 | `SOK` | Søket ditt. Velg filtre under «Biler» og kopier koden derfra |
 | `LAGREDE` | Valgfritt. Kopier listen fra «Lagret» for å få beskjed om ny pris eller borte annonse |
 
-E-posten kommer høyst én gang om dagen, med høyst 15 biler: nye treff og priskutt i søket, endringer i lagrede biler, og beskjed når innhentingen feiler og når den virker igjen. Første kjøring med `SOK` er bare et utgangspunkt. Søk og biler skrives aldri til loggen.
+E-post er ikke i bruk: hemmelighetene for det er ikke lagt inn, og valgene for å kopiere `SOK` og `LAGREDE` er fjernet fra siden. Koden ligger klar i `scripts/mail.py`. Settes det opp igjen, gjelder dette: e-posten kommer høyst én gang om dagen, med høyst 15 biler: nye treff og priskutt i søket, endringer i lagrede biler, og beskjed når innhentingen feiler og når den virker igjen. Første kjøring med `SOK` er bare et utgangspunkt. Søk og biler skrives aldri til loggen.
 
 Test oppsettet med **Run workflow** og kryss for test-e-post.
 

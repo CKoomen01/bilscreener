@@ -165,7 +165,7 @@ dialog { border: 0; padding: 0; color: inherit; background: var(--papir); max-wi
 .forside h1 { font-size: clamp(56px, 9vw, 150px); max-width: 11ch; text-wrap: balance; }
 .steder.fylker { grid-template: none / repeat(5, 1fr); grid-auto-rows: 230px; } .steder.fylker .sted { grid-area: auto !important; } .steder.fylker strong { font-size: clamp(24px, 2.1vw, 34px); } .steder.fylker .sted > span { padding: 60px 16px 14px; }
 .puls.tre { grid-template-columns: repeat(3, 1fr); }
-.felter.brede { display: flex; } .felter.brede input { width: 150px; } .epost p { max-width: 80ch; } .epost .knapper { margin-bottom: 20px; }
+.felter.brede { display: flex; } .felter.brede input { width: 150px; }
 .nivaa.advarsel { background: var(--gul); color: #12303a; } .kutt.varslet { color: var(--blekk-2); }
 .forklaring i.flere-biler { background: var(--s1); } .leaflet-tooltip.antall { background: none; border: 0; box-shadow: none; padding: 0; color: #fff; font: 600 12px/1 var(--tekst); } .leaflet-tooltip.antall::before { display: none; } .kartboks .lenke { text-align: left; font-weight: 600; } .kartboks b + .lenke { margin-top: 8px; }
 .rulle.lav { max-height: 380px; overflow-y: auto; } .rulle.lav thead th { position: sticky; top: 0; background: var(--papir); z-index: 1; } .tabell tr.valgt td { background: var(--flate-2); } #modell { scroll-margin-top: 20px; }

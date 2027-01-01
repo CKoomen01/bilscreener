@@ -7,24 +7,12 @@ import { CarCard, Choice, Level, SaveButton, Toggle } from "./ui.jsx";
 import MapView from "./MapView.jsx";
 
 const SORT = [["nyest", "Nyest"], ["billigst", "Mest under lignende"], ["pris", "Lavest pris"], ["km", "Færrest km"], ["aar", "Nyeste årsmodell"], ["kutt", "Størst prisnedsettelse"], ["lengst", "Lengst ute"]];
-const SECRETS = "https://github.com/CKoomen01/bilscreener/settings/secrets/actions";
 
 /** Tallfelt som lagrer når du går ut av det, så listen ikke hopper for hvert siffer. */
 function Num({ label, value, onChange, hint = "ingen", plain = false }) {
   const [t, setT] = useState(null);
   const done = () => { if (t != null) onChange(+t.replace(/\D/g, "")); setT(null); };
   return <label>{label}<input inputMode="numeric" value={t ?? (value ? (plain ? value : num(value)) : "")} placeholder={hint} onChange={e => setT(e.target.value)} onBlur={done} onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()} /></label>;
-}
-
-function ByMail({ f }) {
-  const [copied, setCopied] = useState(false);
-  const code = JSON.stringify(filterCode(f)), empty = code === "{}";
-  useEffect(() => setCopied(false), [code]);
-  return (
-    <details className="flere epost"><summary>Få dette søket på e-post</summary>
-      <p>Du får én e-post om dagen med nye treff og priskutt, høyst 15 biler. Kopier koden for valgene over, og lim den inn som secret med navnet SOK på GitHub. Der ligger også e-postadressen din, og den vises aldri på siden.</p>
-      <div className="knapper"><button type="button" className="knapp" disabled={empty} onClick={() => navigator.clipboard.writeText(code).then(() => setCopied(true))}>{copied ? "Koden er kopiert" : "Kopier koden"}</button><a className="lenke" href={SECRETS} target="_blank" rel="noreferrer">Åpne secrets på GitHub ↗</a>{empty && <span className="dempet">Velg noe først, ellers gjelder søket alle bilene.</span>}</div>
-    </details>);
 }
 
 export default function Cars({ map }) {
@@ -65,7 +53,6 @@ export default function Cars({ map }) {
         </div>
         {(f.mk.length > 0 || f.md.length > 0) && <div className="valg brikker">{f.mk.map(s => <button type="button" key={s} aria-pressed="true" aria-label={`Fjern ${s}`} onClick={() => set({ mk: f.mk.filter(x => x !== s), md: f.md.filter(x => !x.startsWith(`${s}|`)) })}>{s} ×</button>)}{f.md.map(s => <button type="button" key={s} aria-pressed="true" aria-label={`Fjern ${s.replace("|", " ")}`} onClick={() => set({ md: f.md.filter(x => x !== s) })}>{s.replace("|", " ")} ×</button>)}</div>}
         <div className="brytere"><Toggle on={f.awd} set={awd => set({ awd })}>Firehjulsdrift</Toggle><Toggle on={f.onlyNew} set={onlyNew => set({ onlyNew })}>Lagt ut siste sju dager</Toggle><Toggle on={f.onlyCut} set={onlyCut => set({ onlyCut })}>Satt ned i pris</Toggle></div>
-        <ByMail f={f} />
       </form>
 
       <section className="resultater" aria-live="polite">

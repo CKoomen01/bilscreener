@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useApp } from "../lib/data.js";
 import { date, kr, plural } from "../lib/format.js";
 import { SYNC_URL } from "../config.js";
@@ -13,10 +12,8 @@ export function ListTabs({ at }) {
 
 export default function Saved() {
   const { saved, byId, go, toggleSaved, notes, partner, gone: ended } = useApp();
-  const [copied, setCopied] = useState(false);
   const list = saved.map(id => byId.get(id)).filter(Boolean), active = list.filter(c => !c.status), over = list.filter(c => c.status);
   const lost = ended ? saved.filter(id => !byId.has(id)) : [];
-  const code = JSON.stringify(saved);
   return (
     <div className="side">
       <ListTabs at="lagret" />
@@ -30,11 +27,7 @@ export default function Saved() {
       <CheckList cars={active} />
       {SYNC_URL && <SharedSetup />}
       {lost.length > 0 && <p className="fotnote">{plural(lost.length, "lagret bil", "lagrede biler")} ligger ikke ute lenger, eller er utenfor de ti fylkene. <button type="button" className="lenke" onClick={() => lost.forEach(toggleSaved)}>Fjern</button></p>}
-      {saved.length > 0 && (
-        <section className="seksjon"><header className="seksjon-topp"><h2>På e-post</h2></header>
-          <p>Listen ligger bare i denne nettleseren. Vil du ha beskjed når en av dem endrer pris eller forsvinner, kopierer du koden og limer den inn som secret med navnet LAGREDE på GitHub. Gjør det på nytt når listen endres.</p>
-          <div className="knapper"><button type="button" className="knapp lys" onClick={() => navigator.clipboard.writeText(code).then(() => setCopied(true))}>{copied ? "Kopiert" : "Kopier koden"}</button><a className="lenke" href="https://github.com/CKoomen01/bilscreener/settings/secrets/actions" target="_blank" rel="noreferrer">Åpne secrets på GitHub ↗</a></div>
-        </section>)}
+      {saved.length > 0 && !partner && <p className="fotnote">Listen ligger bare i denne nettleseren.</p>}
     </div>
   );
 }
