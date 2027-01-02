@@ -23,7 +23,7 @@ export default function Profile({ onClose }) {
     <Dialog label="Kjøreprofil" className="smal bred" onClose={onClose}>
       <button type="button" className="lukk" onClick={onClose} aria-label="Lukk">×</button>
       <h2>Kjøreprofil</h2>
-      <p>Brukes bare til å vise hva hver bil koster å bruke og eie. Prisnivået er det samme uansett hva du velger her.</p>
+      <p>Påvirker bare kostnaden, ikke prisnivået.</p>
       <div className="rad felter"><Field label="Km i året" value={P.kmYear} max={150000} onChange={v => p("kmYear")(v ? Math.max(1000, v) : null)} /><Field label="Landevei, prosent" value={P.highway} max={100} onChange={p("highway")} /><Field label="Turer Stavanger–Bergen i året, tur-retur" value={P.sbTrips} max={300} onChange={p("sbTrips")} /><Field label="Bompasseringer i måneden" value={P.tollMonth} max={600} onChange={p("tollMonth")} /></div>
       <div className="brytere"><Toggle on={P.homeCharge} set={p("homeCharge")}>Kan lade hjemme</Toggle></div>
       {P.homeCharge && <><Choice label="Strømområde" options={[["NO2", "Sørvest"], ["NO1", "Østlandet"], ["NO5", "Vest"]]} value={P.zone} onChange={p("zone")} />
@@ -31,13 +31,13 @@ export default function Profile({ onClose }) {
         <div className="rad felter"><Field label="Andel ladet hjemme, prosent" value={P.homeShare} max={100} onChange={p("homeShare")} /></div></>}
       <div className="brytere"><Toggle on={P.loan} set={p("loan")}>Jeg låner til bilen</Toggle></div>
       {P.loan && <><div className="rad felter"><Field label="Egenkapital, prosent" value={P.equity} max={100} onChange={p("equity")} /><Field label="Rente, prosent i året" value={P.rate} max={40} onChange={p("rate")} /><Field label="Nedbetalingstid, år" value={P.years} max={15} onChange={v => p("years")(v ? Math.max(1, v) : null)} /></div>
-        <p className="fotnote">Tallene er eksempler til du skriver inn tilbudet fra din egen bank. Gebyrer er ikke med.</p></>}
+        <p className="fotnote">Eksempeltall. Bytt til tilbudet fra banken din.</p></>}
       <p className="fotnote">Nå regnes det med {E.bensin ? `${dec(E.bensin)} kr per liter bensin, ${dec(E.diesel)} kr per liter diesel` : "ukjent drivstoffpris"}{E.home != null && P.homeCharge ? ` og ${dec(E.home)} kr per kWh hjemme, med nettleie` : ""}.</p>
       <details className="flere"><summary>Endre prisene det regnes med</summary>
         <div className="rad felter"><Field label="Bensin, kr per liter" value={C.bensin} hint={show(E.bensin)} onChange={c("bensin")} /><Field label="Diesel, kr per liter" value={C.diesel} hint={show(E.diesel)} onChange={c("diesel")} /><Field label="Nettleie, kr per kWh" value={C.grid} onChange={c("grid")} /><Field label="Hurtiglading, kr per kWh" value={C.fastCharge} onChange={c("fastCharge")} />
           <Field label="Bergen én vei, bensin og diesel" value={C.tripFossil} onChange={c("tripFossil")} /><Field label="Bergen én vei, elbil" value={C.tripEl} onChange={c("tripEl")} /><Field label="Bompassering, bensin og diesel" value={C.tollFossil} onChange={c("tollFossil")} /><Field label="Bompassering, elbil" value={C.tollEl} onChange={c("tollEl")} />
           <Field label="Forsikring, fast del i året" value={C.insBase} onChange={c("insBase")} /><Field label="Forsikring, prosent av bilens pris" value={C.insPct} max={20} onChange={c("insPct")} /><Field label="Dekk, kr per km" value={C.tiresKm} max={5} onChange={c("tiresKm")} /></div>
-        <p className="fotnote">Ferje, bom, hurtiglading, forsikring og dekk er anslag du bør rette til dine egne priser.</p></details>
+        <p className="fotnote">Ferje, bom, hurtiglading, forsikring og dekk er anslag.</p></details>
       <div className="knapper"><button type="button" className="knapp" onClick={onClose}>Ferdig</button><button type="button" className="lenke" onClick={() => { setP(DEFAULT_PROFILE); setC(DEFAULT_COSTS); }}>Tilbake til standard</button></div>
     </Dialog>
   );

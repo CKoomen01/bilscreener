@@ -7,7 +7,9 @@ Oversikt over bruktbiler til salgs på Finn i Rogaland, Agder, Vestland, Oslo, A
 - Nye biler, auksjon, leasing og biler med skade vises, men holdes utenfor sammenligningen.
 - En pris mer enn halvparten under lignende biler gir et varsel om feil eller svindel, ikke merket Billig.
 - Kjøreprofilen viser hva en bil koster å bruke og å eie i tre år. Den påvirker ikke prisnivået.
-- «Hvorfor er den billig?» viser hva som skiller bilen fra de lignende: motor, hjuldrift, km, årsmodell, utstyr og selger.
+- «Forskjeller fra lignende» viser hva som skiller bilen fra de lignende: motor, hjuldrift, km, årsmodell, utstyr og selger.
+- Søk kan lagres. Forsiden viser hva som er nytt og satt ned i pris siden sist.
+- Lagrede biler viser prisendringen siden de ble lagret. Biler kan skjules fra lister og kart, men teller fortsatt som lignende biler.
 - Lagrede biler får en kjøpssjekk og kan settes sammen til en visningsrute i Google Maps.
 
 ## Datakilder

@@ -17,7 +17,7 @@ function ByYear({ name, list, show }) {
   const at = (l, y) => { const v = l.filter(c => c.y === y); return v.length >= 5 ? median(v.map(c => c.p)) : null; };
   return (
     <section className="seksjon" id="modell"><header className="seksjon-topp"><h2>{name}</h2><button type="button" className="lenke" onClick={show}>Se bilene</button></header>
-      <TimeChart title="Pris etter årsmodell" note="Median av annonsepris. Årsmodeller med under fem biler er grå." labels={years.map(String)} series={groups.map(([k, t, l]) => ({ id: k, label: t, color: COLOR[k], values: years.map(y => at(l, y)) }))} format={(v, ax) => (ax ? `${num(v / 1000)}k` : kr(v))} zero gapLabel="for få" height={280} />
+      <TimeChart title="Pris etter årsmodell" note="Median annonsepris. Grått: under fem biler." labels={years.map(String)} series={groups.map(([k, t, l]) => ({ id: k, label: t, color: COLOR[k], values: years.map(y => at(l, y)) }))} format={(v, ax) => (ax ? `${num(v / 1000)}k` : kr(v))} zero gapLabel="for få" height={280} />
     </section>);
 }
 
@@ -30,14 +30,14 @@ function Budget({ fu }) {
   const set = v => { setBudget(Math.min(2e6, Math.max(20000, v))); setDrag(null); };
   const shown = drag ?? budget;
   return (
-    <section className="seksjon"><header className="seksjon-topp"><h2>Hva får du for pengene?</h2></header>
-      <p>Den nyeste typiske bilen for hver modell når prisen er mellom {kr(Math.round(shown * 0.85 / 1000) * 1000)} og {kr(shown)}.</p>
+    <section className="seksjon"><header className="seksjon-topp"><h2>Modeller etter budsjett</h2></header>
+      <p>Typisk bil til {num(Math.round(shown * 0.85 / 1000) * 1000)}–{kr(shown)}, nyest først.</p>
       <div className="budsjett"><input type="range" min="30000" max="800000" step="10000" value={shown} aria-label="Beløp" onChange={e => { setText(null); setDrag(+e.target.value); }} onPointerUp={e => set(+e.target.value)} onKeyUp={e => set(+e.target.value)} />
         <label>Beløp<input inputMode="numeric" value={text ?? num(shown)} onChange={e => setText(e.target.value)} onBlur={() => { const v = +String(text ?? "").replace(/\D/g, ""); if (v) set(v < 2000 ? v * 1000 : v); setText(null); }} onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()} /></label></div>
       {!rows.length ? <p className="tom">Ingen modeller har minst fem biler i denne prisklassen.</p> : (
-        <div className="rulle"><table className="tabell"><thead><tr><th>Modell</th><th>Drivstoff</th><th className="h">Typisk årsmodell</th><th className="h">Typisk km</th><th className="h">Biler bak tallet</th></tr></thead>
+        <div className="rulle"><table className="tabell"><thead><tr><th>Modell</th><th>Drivstoff</th><th className="h">Typisk årsmodell</th><th className="h">Typisk km</th><th className="h">Antall</th></tr></thead>
           <tbody>{rows.slice(0, 15).map(r => <tr key={r.key}><td><button type="button" className="lenke" onClick={() => { setFilters({ ...NO_FILTER, mk: [r.mk], md: [`${r.mk}|${r.md}`], minP: Math.round(budget * 0.85), maxP: budget, sort: "billigst" }); go("biler"); }}>{r.name}</button></td><td>{FUEL[r.fu]}</td><td className="h">{r.y}</td><td className="h">{num(Math.round(r.km / 1000) * 1000)}</td><td className="h">{num(r.n)}</td></tr>)}</tbody></table></div>)}
-      <p className="fotnote">Viser de 15 modellene der du får nyest bil. Modeller med under fem biler i prisklassen er ikke med.</p>
+      <p className="fotnote">Modeller med minst fem biler i prisklassen.</p>
     </section>);
 }
 
@@ -64,8 +64,7 @@ export default function Models() {
   const show = r => { setFilters({ ...NO_FILTER, mk: [r.mk], md: [r.key], fu: fu ? [fu] : [], sort: "billigst" }); go("biler"); };
   return (
     <div className="side">
-      <h1 className="tittel">Modellene</h1>
-      <p className="ingress">Hva hver modell koster nå, og hvordan prisen faller med alderen. Trykk på en modell for å se den.</p>
+      <h1 className="tittel">Modeller</h1>
       <div className="sok"><Choice label="Drivstoff" options={Object.entries(FUELS).map(([f, [t]]) => [f, t])} all="Alle" value={fu} onChange={setFu} />
         <div className="rad felter"><label>Søk etter modell<input type="search" value={q} placeholder="Golf, Model Y …" onChange={e => { setQ(e.target.value); setN(25); }} /></label></div></div>
       {pick && <ByYear name={pick.name} list={pick.list} show={() => show(pick)} />}
@@ -73,7 +72,7 @@ export default function Models() {
         <tbody>{list.slice(0, n).map(r => <tr key={r.key} className={r === pick ? "valgt" : ""}><td><button type="button" className="lenke" onClick={() => { setSel(r.key); requestAnimationFrame(() => document.getElementById("modell")?.scrollIntoView({ block: "start" })); }}>{r.name}</button></td><td className="h soyle"><i style={{ width: `${(r.n / max) * 60}%` }} /><span>{num(r.n)}</span></td><td className="h">{kr(r.p)}</td><td className="h">{r.y}</td><td className="h">{num(r.km)}</td><td className="h">{num(r.cheap)}</td></tr>)}</tbody></table></div>
       {!list.length && <p className="tom">Ingen modeller med minst fem biler passer med søket.</p>}
       {list.length > n && <button type="button" className="knapp midt" onClick={() => setN(x => x + 50)}>Vis flere av {num(list.length)} modeller</button>}
-      <p className="fotnote">Pris, årsmodell og kilometer er medianer. Auksjoner, nye biler, leasing og biler med skade er holdt utenfor.</p>
+      <p className="fotnote">Medianer. Uten auksjoner, nye biler, leasing og biler med skade.</p>
       <Budget fu={fu} />
     </div>
   );

@@ -42,10 +42,13 @@ export const compareStore = createStore("bil.sammenlign", []);
 export const questionsStore = createStore("bil.sporsmal", {});
 export const checkStore = createStore("bil.sjekk", {}); // { finnkode: [punkter som er krysset av] }
 export const routeStore = createStore("bil.rute", { from: "stavanger", back: true, off: [], order: [] });
+export const searchesStore = createStore("bil.sok", []); // [{ key, f, seen: { finnkode: pris }, at, news: { since, ids } }]
+export const hiddenStore = createStore("bil.skjult", []);
+export const baseStore = createStore("bil.lagretpris", {}); // { finnkode: { p, seen } }
 export const budgetStore = createStore("bil.budsjett", 250000);
 
 // Ingenting er valgt fra start
-export const NO_FILTER = { fy: [], mk: [], md: [], fu: [], g: "", bo: [], awd: false, sg: "", minP: 0, maxP: 0, minY: 0, maxY: 0, maxKm: 0, from: "", maxDist: 0, level: "", onlyNew: false, onlyCut: false, q: "", sort: "nyest" };
+export const NO_FILTER = { fy: [], mk: [], md: [], fu: [], g: "", bo: [], awd: false, sg: "", minP: 0, maxP: 0, minY: 0, maxY: 0, maxKm: 0, minR: 0, from: "", maxDist: 0, level: "", onlyNew: false, onlyCut: false, q: "", sort: "nyest" };
 export const filtersStore = createStore("bil.filter", NO_FILTER);
 /** Valgene uten det som er tomt. Dette er koden som limes inn som SOK på GitHub. */
 export const filterCode = f => Object.fromEntries(Object.entries(f).filter(([k, v]) => !["sort", "onlyNew", "onlyCut"].includes(k) && (Array.isArray(v) ? v.length : v)));

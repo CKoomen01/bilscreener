@@ -50,7 +50,7 @@ export default function Compare() {
     <div className="side">
       <ListTabs at="sammenlign" />
       <h1 className="tittel">Side om side</h1>
-      {!list.length ? <p className="ingress">Legg til så mange biler du vil med knappen «Sammenlign» på en bil.</p> : <p className="ingress">{plural(list.length, "bil", "biler")}. Den beste verdien i hver rad er merket.</p>}
+      {!list.length ? <p className="ingress">Trykk «Sammenlign» på en bil for å legge den til.</p> : null}
       <div className="knapper">
         {rest.length > 0 && <button type="button" className="knapp" onClick={() => setCompare(c => [...c, ...rest])}>Legg til {plural(rest.length, "lagret bil", "lagrede biler")}</button>}
         <button type="button" className="knapp lys" onClick={() => go("biler")}>Finn flere</button>
@@ -66,7 +66,7 @@ export default function Compare() {
             <tr><th scope="row">Din mening</th>{list.map(c => <td key={c.id}><Vote id={c.id} /></td>)}</tr>
             {list.some(c => notes[c.id]) && <tr><th scope="row">Notat</th>{list.map(c => <td key={c.id}>{notes[c.id] || "–"}</td>)}</tr>}
           </tbody></table></div>)}
-      {list.length > 0 && <p className="fotnote">Strek betyr at annonsen ikke oppgir det, ikke at bilen mangler det. Bruk er regnet av kjøreprofilen din.</p>}
+      {list.length > 0 && <p className="fotnote">Best i hver rad er merket. Strek: ikke oppgitt i annonsen.</p>}
     </div>
   );
 }

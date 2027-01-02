@@ -34,9 +34,9 @@ export function explain(c, det, like) {
   if (c.sg !== "P" && dealers <= 0.4) add(1, "Selges av forhandler, mens de fleste lignende selges privat.");
   const want = kind === "billig" ? -1 : kind === "dyr" ? 1 : 0, hits = rows.filter(x => x.p === want).length;
   rows.sort((a, b) => (b.p === want) - (a.p === want));
-  const sum = !want ? (rows.length ? "Prisen er omtrent som de lignende. Dette er forskjellene vi ser." : "Vi ser ingen tydelige forskjeller fra de lignende.")
-    : hits ? `${`${["", "Én", "To", "Tre", "Fire", "Fem", "Seks"][hits] || hits} ting`} kan forklare noe av at den er ${kind}.`
+  const sum = !want ? (rows.length ? "Prisen er omtrent som de lignende." : "Ingen tydelige forskjeller.")
+    : hits ? `${`${["", "Én", "To", "Tre", "Fire", "Fem", "Seks"][hits] || hits} ting`} kan forklare at den er ${kind}.`
     : missing.length === 3 ? "Annonsen gir for få opplysninger til å si hvorfor."
-    : kind === "billig" ? "Vi finner ingen forklaring i opplysningene. Det kan være et godt kjøp, eller noe annonsen ikke sier. Spør selgeren." : "Vi finner ingen forklaring i opplysningene. Spør hva som gjør den dyrere, og bruk det når du forhandler.";
+    : kind === "billig" ? "Ingen forklaring i annonsen. Spør selgeren hvorfor den er billig." : "Ingen forklaring i annonsen. Spør selgeren hvorfor den er dyr.";
   return { kind, sum, rows, missing };
 }

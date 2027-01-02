@@ -72,6 +72,9 @@ export function distKm(la1, lo1, la2, lo2) {
 export const origin = f => PLACES[f.from]?.slice(1) || null;
 export const distance = (c, f) => { const o = origin(f); return o && c.lat != null && c.lon != null ? distKm(o[0], o[1], c.lat, c.lon) : null; };
 
+/** Rekkevidden til en elbil. Umulige tall, som 1 eller 131 000 km, regnes som ukjent. */
+export const rangeOf = c => (c.fu === "E" && c.r >= 50 && c.r <= 1000 ? c.r : null);
+
 /** Ukjent verdi passer aldri et valg om den verdien. Tomme valg begrenser ingenting. */
 export function matches(c, f, today) {
   const q = (f.q || "").trim().toLowerCase();
@@ -81,6 +84,7 @@ export function matches(c, f, today) {
   if ((f.g && c.g !== f.g) || (f.awd && c.wd !== "4") || (f.sg && (f.sg === "P") !== (c.sg === "P"))) return false;
   if ((f.minP && !(c.p >= f.minP)) || (f.maxP && !(c.p <= f.maxP)) || (f.minY && !(c.y >= f.minY)) || (f.maxY && !(c.y <= f.maxY))) return false;
   if (f.maxKm && !(c.km != null && c.km <= f.maxKm)) return false;
+  if (f.minR && !(rangeOf(c) >= f.minR)) return false;
   if (f.level && c.level?.lvl !== f.level) return false;
   if (f.maxDist && origin(f)) { const d = distance(c, f); if (d == null || d > f.maxDist) return false; }
   if (f.onlyNew && !(c.pub && daysBetween(c.pub, today) <= 7)) return false;

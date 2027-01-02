@@ -134,8 +134,16 @@ class Tekst(unittest.TestCase):
     def test_skade(self):
         for t in ("Selges som delebil", "Motorhavari, har motorhavari", "Girkassen er defekt", "Bilen starter ikke", "reparasjonsobjekt"):
             self.assertTrue(tekst.skade_ord(t), t)
-        for t in ("Ingen skader, starter hver gang", "Nylig byttet registerreim", "Følger med deler til bilen"):
+        for t in ("Ingen skader, starter hver gang", "Nylig byttet registerreim", "Følger med deler til bilen",
+                  "Kun billigbiler som er å regne som reparasjonsobjekter selges uten garanti", "Garanti på alle bilar(bortsett frå rep. objekt)"):
             self.assertFalse(tekst.skade_ord(t), t)
+        # Vilkårene skjuler ikke en ekte merknad senere i teksten
+        self.assertTrue(tekst.skade_ord("Garanti på alle biler, bortsett fra rep.objekt. Selges som reparasjonsobjekt uten garanti."))
+
+    def test_gammel_skaderegel_leses_paa_nytt(self):
+        logg = {i: {"pub": "2026-11-01"} for i in "1234"}
+        det = {"1": {"ex": "skade"}, "2": tekst.les({"desc": "selges som delebil"}), "3": {}}
+        self.assertEqual(fd.koe(logg, det, "2027-01-02"), ["1", "4"])
 
     def test_teksten_lagres_aldri(self):
         d = tekst.les({"hk": 150, "desc": "Ring Ola på 90000000. Litt rust. 2 eiere.", "equip": ["Ring meg", "Klimaanlegg"]})

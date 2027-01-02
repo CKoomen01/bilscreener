@@ -18,8 +18,8 @@ export default function Gone() {
   return (
     <div className="side">
       <h1 className="tittel">Borte</h1>
-      <p className="ingress">Annonser som er forsvunnet fra Finn siste 60 dager. Bilen kan være solgt, tatt ned eller lagt ut på nytt. Finn oppgir ikke hvilken, og heller ikke hva bilen gikk for.</p>
-      {gone && !gone.length ? <p className="beskjed">Ingen annonser er registrert som borte ennå. {meta?.start ? "En annonse må mangle to innhentinger på rad før den havner her." : "Oversikten starter med den første innhentingen på den nye siden."}</p> : <>
+      <p className="ingress">Forsvunnet fra Finn siste 60 dager. Ikke nødvendigvis solgt.</p>
+      {gone && !gone.length ? <p className="beskjed">Ingen ennå.{meta?.start && " En annonse må mangle i to innhentinger på rad."}</p> : <>
         <div className="sok">
           <Choice label="Fylke" multi all="Alle" options={FYLKER.map(x => [x, x])} value={f.fy} onChange={fy => set({ fy })} />
           <Choice label="Drivstoff" multi all="Alle" options={Object.entries(FUELS).map(([k, [t]]) => [k, t])} value={f.fu} onChange={fu => set({ fu })} />

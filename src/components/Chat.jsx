@@ -38,9 +38,9 @@ export default function Chat({ onClose }) {
 
   return (
     <aside className="chat" aria-label="Assistent">
-      <header><h2>Spør om bilene</h2>{chat.msgs.length > 0 && <button type="button" className="lenke liten" onClick={() => setChat({ msgs: [], contents: [] })}>Tøm</button>}<button type="button" className="lukk" aria-label="Lukk" onClick={onClose}>×</button></header>
+      <header><h2>Spør</h2>{chat.msgs.length > 0 && <button type="button" className="lenke liten" onClick={() => setChat({ msgs: [], contents: [] })}>Tøm</button>}<button type="button" className="lukk" aria-label="Lukk" onClick={onClose}>×</button></header>
       <div className="chat-logg" aria-live="polite">
-        {!settings.apiKey ? <p>Assistenten bruker din egen Gemini-nøkkel, som bare lagres i denne nettleseren. <button type="button" className="lenke" onClick={() => setSettingsOpen(true)}>Legg inn nøkkelen</button></p>
+        {!settings.apiKey ? <p>Krever din egen Gemini-nøkkel. <button type="button" className="lenke" onClick={() => setSettingsOpen(true)}>Legg inn nøkkelen</button></p>
           : !chat.msgs.length && <ul className="ideer">{IDEAS.map(i => <li key={i}><button type="button" onClick={() => send(i)}>{i}</button></li>)}</ul>}
         {chat.msgs.map((m, i) => <div key={i} className={`melding ${m.role}`}>{m.role === "model" ? <Markdown text={m.text} /> : m.text}</div>)}
         {busy && <p className="jobber">{busy} …</p>}

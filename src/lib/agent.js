@@ -18,7 +18,7 @@ const FILTER = {
   girkasse: S("string", "A = automat, M = manuell", { enum: ["A", "M"] }),
   firehjulsdrift: S("boolean", "Bare biler med firehjulsdrift"),
   selger: S("string", "P = privat, F = forhandler", { enum: ["P", "F"] }),
-  min_pris: S("number", "Kr"), maks_pris: S("number", "Kr"), min_aar: S("number", "Eldste årsmodell"), maks_aar: S("number", "Nyeste årsmodell"), maks_km: S("number", "Maks kilometer"),
+  min_pris: S("number", "Kr"), maks_pris: S("number", "Kr"), min_aar: S("number", "Eldste årsmodell"), maks_aar: S("number", "Nyeste årsmodell"), maks_km: S("number", "Maks kilometer"), min_rekkevidde: S("number", "Minste rekkevidde i km. Bare elbiler."),
   avstand_fra: S("string", "Sted å måle fra", { enum: Object.keys(PLACES) }), maks_avstand_km: S("number", "Luftlinje. Krever avstand_fra."),
   prisnivaa: S("string", "Mot lignende biler", { enum: Object.keys(LEVEL) }),
   kun_nye: S("boolean", "Lagt ut siste sju dager"), kun_prisnedsatt: S("boolean", "Satt ned i pris"),
@@ -52,7 +52,7 @@ export function toFilter(a, cars) {
   }
   const ok = (v, all) => (v || []).filter(x => all.includes(x));
   f.fy = ok(a.fylker, FYLKER); f.fu = ok(a.drivstoff, Object.keys(FUELS)); f.bo = ok(a.karosseri, Object.keys(BODY));
-  for (const [from, to] of [["girkasse", "g"], ["selger", "sg"], ["min_pris", "minP"], ["maks_pris", "maxP"], ["min_aar", "minY"], ["maks_aar", "maxY"], ["maks_km", "maxKm"], ["avstand_fra", "from"], ["maks_avstand_km", "maxDist"], ["prisnivaa", "level"], ["sorter", "sort"]]) if (a[from]) f[to] = a[from];
+  for (const [from, to] of [["girkasse", "g"], ["selger", "sg"], ["min_pris", "minP"], ["maks_pris", "maxP"], ["min_aar", "minY"], ["maks_aar", "maxY"], ["maks_km", "maxKm"], ["min_rekkevidde", "minR"], ["avstand_fra", "from"], ["maks_avstand_km", "maxDist"], ["prisnivaa", "level"], ["sorter", "sort"]]) if (a[from]) f[to] = a[from];
   f.awd = !!a.firehjulsdrift; f.onlyNew = !!a.kun_nye; f.onlyCut = !!a.kun_prisnedsatt;
   return f;
 }

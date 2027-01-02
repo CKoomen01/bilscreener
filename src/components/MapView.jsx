@@ -64,9 +64,9 @@ export default function MapView({ items }) {
   const missing = items.filter(c => c.lat == null || c.lon == null).length;
   return (
     <>
-      <ul className="forklaring"><li><i className="flere-biler" />Flere biler, trykk for å se de billigste</li><li><i className="billig" />Billig</li><li><i className="normal" />Normal</li><li><i className="dyr" />Dyr</li><li><i />Ikke vurdert</li>{missing > 0 && <li>{num(missing)} uten kartposisjon vises ikke</li>}</ul>
+      <ul className="forklaring"><li><i className="flere-biler" />Flere biler</li><li><i className="billig" />Billig</li><li><i className="normal" />Normal</li><li><i className="dyr" />Dyr</li><li><i />Ikke vurdert</li>{missing > 0 && <li>{num(missing)} uten kartposisjon vises ikke</li>}</ul>
       <div ref={box} className="kart" />
-      <p className="fotnote">Klikk i kartet for å zoome med rullehjulet. Biler fra private er plassert omtrentlig, innenfor rundt en kilometer.</p>
+      <p className="fotnote">Klikk i kartet for å zoome med rullehjulet. Private biler er plassert omtrentlig.</p>
     </>
   );
 }

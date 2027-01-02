@@ -57,3 +57,11 @@ En annonse regnes som borte når den mangler i to vellykkede innhentinger på ra
 - E-post og kjøring: `scripts/mail.py`, `.github/workflows/update.yml`
 - Felles liste: `deling/` (egen tjeneste og eget lager, kryptert i nettleseren)
 - Nettside: `src/`, `index.html`
+
+## Lagrede søk, skjulte biler og endringer
+
+- Et lagret søk husker finnkode og pris for bilene som passet (høyst 2 000), så nye biler og priskutt regnes nøyaktig. Når søket åpnes, regnes alt som sett. Siste nyheter blir liggende til det kommer nye.
+- Skjulte biler er borte fra lister og kart, men teller fortsatt som lignende biler og i modelltallene.
+- Rekkevidde gjelder bare elbiler. Tall under 50 eller over 1 000 km regnes som ukjent.
+- Alt dette ligger bare i nettleseren (`src/lib/folg.js`).
+- Tekstregel: overskrifter er korte navn, ikke spørsmål. Ingen ingress som forklarer siden.

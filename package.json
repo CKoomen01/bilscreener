@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/logikk.test.js tests/funksjoner.test.js tests/felles.test.js tests/kjop.test.js"
+    "test": "node --test tests/logikk.test.js tests/funksjoner.test.js tests/felles.test.js tests/kjop.test.js tests/folg.test.js"
   },
   "dependencies": {
     "dompurify": "^3.1.6",

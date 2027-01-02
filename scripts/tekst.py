@@ -17,6 +17,9 @@ _SKADE = [re.compile(p) for p in (
     r"\b(?:bilen |den )?starter ikke\b|\bvil ikke starte\b|\bikke kjørbar\b|\bmå (?:evt\.? |eventuelt )?hentes (?:på|med|ved) (?:henger|bilhenger|tilhenger|biltransport|bilberger)",
     r"\bskadebil\b|\bselges (?:med skade|skadet)\b|\b(?:front|side|kollisjons|vann|brann)skadet\b|\ber kondemnert\b|\bkondemnert bil\b",
 )]
+# Faste vilkår hos forhandlere: «garanti på alle biler, bortsett fra rep.objekt». Det sier ikke noe om bilen i annonsen.
+_VILKAAR = re.compile(r"(?:bortsett fr|unntatt|unntak av|med unntak|gjelder ikke|billigbiler som|biler som|biler vi)[^.!]{0,50}$")
+SKADEREGEL = 2  # økes når regelen endres, så merkede annonser leses på nytt
 _LEASING = re.compile(r"overta(?:s|kelse|gelse)?\b.{0,30}\bleas|\bleas\w*.{0,25}\bovertas\b|\bleasingovertak|\bshuttle leasing|\bleasing\b[^.]{0,15}\beks\.? ?mva")
 _NEKTET = r"(?<!ingen )(?<!uten )(?<!ikke )(?<!null )"
 _ORD = {
@@ -34,7 +37,7 @@ _TALL = {"en": 1, "én": 1, "to": 2, "tre": 3, "fire": 4, "fem": 5}
 
 def skade_ord(t: str) -> bool:
     t = (t or "").lower()
-    return any(p.search(t) for p in _SKADE)
+    return any(not _VILKAAR.search(t[max(0, m.start() - 90):m.start()]) for p in _SKADE for m in p.finditer(t))
 
 
 def leasing_ord(t: str) -> bool:
@@ -60,4 +63,5 @@ def les(rå: dict) -> dict:
         d["ex"] = "leasing"
     elif skade_ord(desc):
         d["ex"] = "skade"
+        d["regel"] = SKADEREGEL
     return d

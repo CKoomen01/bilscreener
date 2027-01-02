@@ -4,10 +4,25 @@ import { FYLKER, applyFilters, lastCut } from "../lib/logic.js";
 import { NO_FILTER } from "../lib/store.js";
 import { date, daysBetween, kr, num, pct, pctAbs, plural, today } from "../lib/format.js";
 import { latestIssue } from "../lib/more.js";
-import { CarRow, Photo, bilder, facts, photoFor, slug } from "./ui.jsx";
+import { changes, count, describe } from "../lib/folg.js";
+import { matches } from "../lib/logic.js";
+import { CarRow, Photo, bilder, facts, place, photoFor, slug } from "./ui.jsx";
+
+/** Lagrede søk med det som er kommet siden du sist åpnet dem. */
+function Searches() {
+  const { shown, searches, openSearch, dropSearch } = useApp();
+  const rows = useMemo(() => searches.map(s => { const l = shown.filter(c => matches(c, { ...NO_FILTER, ...s.f }, today())); return { s, n: l.length, ...count(changes(l, s.seen)) }; }), [shown, searches]);
+  if (!rows.length) return null;
+  return (
+    <section className="seksjon"><header className="seksjon-topp"><h2>Lagrede søk</h2></header>
+      <ul className="lagrede-sok">{rows.map(({ s, n, ny, kutt }) => (
+        <li key={s.key}><button type="button" onClick={() => openSearch(s)}><b>{describe(s.f)}</b><small>{plural(n, "bil", "biler")}</small><span className={ny || kutt ? "nytt" : ""}>{[ny && plural(ny, "ny", "nye"), kutt && `${num(kutt)} satt ned`].filter(Boolean).join(", ") || "Ingen nye"}</span></button>
+          <button type="button" className="lenke" aria-label={`Fjern søket ${describe(s.f)}`} onClick={() => dropSearch(s.key)}>Fjern</button></li>))}</ul>
+    </section>);
+}
 
 export default function Front() {
-  const { cars, meta, open, go, setFilters } = useApp();
+  const { shown: cars, meta, open, go, setFilters } = useApp();
   const now = today();
   const s = useMemo(() => {
     const byLevel = applyFilters(cars, { ...NO_FILTER, level: "billig", sort: "billigst" }, now);
@@ -29,39 +44,40 @@ export default function Front() {
         <Photo id={photoFor(lead?.fy, new Date().getDate())} className="forside-bilde" eager />
         {lead && (
           <div className="forside-tekst">
-            <p className="stikk">Nytt funn, langt under lignende biler</p>
+            <p className="stikk">{pctAbs(lead.level.diff)} under {plural(lead.level.n, "lignende bil", "lignende biler")}</p>
             <h1><button type="button" onClick={() => open(lead.id)}>{lead.name}</button></h1>
-            <p className="ingress">Denne i {lead.loc || lead.fy} er priset {pctAbs(lead.level.diff)} under {plural(lead.level.n, "lignende bil", "lignende biler")}. Finn ut hvorfor før du tror på prisen.</p>
-            <p className="forside-pris">{kr(lead.p)} <small>{facts(lead)}</small></p>
+            <p className="forside-pris">{kr(lead.p)} <small>{facts(lead)} · {place(lead)}</small></p>
             <button type="button" className="knapp gul" onClick={() => open(lead.id)}>Se bilen →</button>
           </div>)}
       </section>
 
       <div className="side">
         <section className="puls" aria-label="Markedet nå">
-          <button type="button" onClick={() => show({})}><b>{num(cars.length)}</b><span>bruktbiler til salgs i ti fylker</span></button>
-          <button type="button" onClick={() => show({ onlyNew: true })}><b>{num(s.fresh)}</b><span>av dem lagt ut siste sju dager</span></button>
-          <button type="button" onClick={() => show({ level: "billig", sort: "billigst" })}><b>{num(s.nCheap)}</b><span>minst 8 % under lignende biler</span></button>
-          <button type="button" onClick={() => show({ onlyCut: true, sort: "kutt" })}><b>{num(s.nCut)}</b><span>er satt ned i pris</span></button>
+          <button type="button" onClick={() => show({})}><b>{num(cars.length)}</b><span>til salgs</span></button>
+          <button type="button" onClick={() => show({ onlyNew: true })}><b>{num(s.fresh)}</b><span>nye siste sju dager</span></button>
+          <button type="button" onClick={() => show({ level: "billig", sort: "billigst" })}><b>{num(s.nCheap)}</b><span>minst 8 % under lignende</span></button>
+          <button type="button" onClick={() => show({ onlyCut: true, sort: "kutt" })}><b>{num(s.nCut)}</b><span>satt ned i pris</span></button>
         </section>
+
+        <Searches />
 
         <section className="seksjon to-spalter">
           <div>
             <header className="seksjon-topp"><h2>Nye funn</h2><button type="button" className="lenke" onClick={() => show({ level: "billig", sort: "billigst" })}>Se alle</button></header>
-            <p className="dempet under">Lagt ut siste tre dager, lest og 8–35 % under lignende</p>
-            {s.top.length > 1 ? <ol className="rekker">{s.top.slice(1).map((c, i) => <CarRow key={c.id} c={c} no={i + 1} />)}</ol> : <p className="tom">Ingen biler fra de siste tre dagene er klart billigere enn de lignende.</p>}
+            <p className="dempet under">Siste tre dager, 8–35 % under lignende</p>
+            {s.top.length > 1 ? <ol className="rekker">{s.top.slice(1).map((c, i) => <CarRow key={c.id} c={c} no={i + 1} />)}</ol> : <p className="tom">Ingen de siste tre dagene.</p>}
           </div>
           <div>
-            <header className="seksjon-topp"><h2>Satt ned denne uken</h2><button type="button" className="lenke" onClick={() => show({ onlyCut: true, sort: "kutt" })}>Se alle</button></header>
-            <p className="dempet under">Størst avslag i prosent, én bil per modell</p>
-            {s.cuts.length ? <ol className="rekker">{s.cuts.map((c, i) => { const k = lastCut(c); return <CarRow key={c.id} c={c} no={i + 1} right={<><b>{pct(k.drop, 1)}</b><small>{kr(k.to)}</small></>} />; })}</ol> : <p className="tom">Ingen prisnedsettelser siste sju dager.</p>}
+            <header className="seksjon-topp"><h2>Satt ned i pris</h2><button type="button" className="lenke" onClick={() => show({ onlyCut: true, sort: "kutt" })}>Se alle</button></header>
+            <p className="dempet under">Siste sju dager, én bil per modell</p>
+            {s.cuts.length ? <ol className="rekker">{s.cuts.map((c, i) => { const k = lastCut(c); return <CarRow key={c.id} c={c} no={i + 1} right={<><b>{pct(k.drop, 1)}</b><small>{kr(k.to)}</small></>} />; })}</ol> : <p className="tom">Ingen de siste sju dagene.</p>}
           </div>
         </section>
 
-        <button type="button" className="ukeslenke" onClick={() => go("ukens")}><strong>Ukens utgave</strong><span>Funn og prisavslag i uken frem til {date(latestIssue(now))} →</span></button>
+        <button type="button" className="ukeslenke" onClick={() => go("ukens")}><strong>Ukens utgave</strong><span>{date(latestIssue(now))} →</span></button>
 
         <section className="seksjon">
-          <header className="seksjon-topp"><h2>Ti fylker</h2><button type="button" className="lenke" onClick={() => go("kart")}>Se på kartet</button></header>
+          <header className="seksjon-topp"><h2>Fylker</h2><button type="button" className="lenke" onClick={() => go("kart")}>Kart</button></header>
           <div className="steder fylker">
             {FYLKER.map(f => (
               <button type="button" key={f} className="sted" onClick={() => show({ fy: [f] })}>

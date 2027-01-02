@@ -223,10 +223,11 @@ def les_side(e: dict, rå: dict) -> dict:
 
 
 def koe(logg: dict, det: dict, dag: str) -> list[str]:
-    """Nye annonser først, så de som ser billige ut, så resten fra nyest til eldst."""
+    """Nye annonser først, så de som ser billige ut, så resten fra nyest til eldst. Biler merket med skade av en eldre regel leses på nytt."""
+    gammel = {i for i, d in det.items() if d.get("ex") == "skade" and d.get("regel") != tekst.SKADEREGEL}
     nylig = uke.pluss(dag, -3)
-    ids = [i for i, e in logg.items() if not e.get("st") and not e.get("miss") and not e.get("dup") and i not in det]
-    return sorted(ids, key=lambda i: (logg[i]["pub"] < nylig, (logg[i].get("level") or {}).get("lvl") != "billig", -dagnr(logg[i]["pub"]), i))
+    ids = [i for i, e in logg.items() if not e.get("st") and not e.get("miss") and not e.get("dup") and (i not in det or i in gammel)]
+    return sorted(ids, key=lambda i: (logg[i]["pub"] < nylig and i not in gammel, (logg[i].get("level") or {}).get("lvl") != "billig", -dagnr(logg[i]["pub"]), i))
 
 
 def vurder(logg: dict, det: dict) -> list[dict]:
@@ -411,7 +412,7 @@ def main(argv=None) -> int:
     biter = defaultdict(dict)
     for i, _ in aktive + borte:
         if i in det:
-            biter[i[-2:]][i] = {k: v for k, v in det[i].items() if k != "ex"}
+            biter[i[-2:]][i] = {k: v for k, v in det[i].items() if k not in ("ex", "regel")}
             if i in ref:
                 biter[i[-2:]][i]["ref"] = ref[i]
     for k in range(100):

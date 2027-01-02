@@ -23,30 +23,28 @@ export default function Trends() {
   return (
     <div className="side">
       <h1 className="tittel">Utvikling</h1>
-      <p className="ingress">Øverst vår egen logg av annonsene. Under den hva det koster å kjøre, og hvilke biler som faktisk er på veien.</p>
-      {dates.length < 2 ? <p className="beskjed">Loggen starter med den første innhentingen på den nye siden{dates[0] ? `, ${dateY(dates[0])}` : ""}. Grafene for antall biler, nye annonser og prisavslag kommer her når det er minst to dager å vise.</p> : <>
+      {dates.length < 2 ? <p className="beskjed">Grafene for biler til salgs kommer når det finnes to dager med data{dates[0] ? `. Første dag var ${dateY(dates[0])}` : "."}</p> : <>
         <div className="sok">
           <Choice label="Fylke" all="Alle" options={FYLKER.map(x => [x, x])} value={fy} onChange={setFy} />
           <Choice label="Drivstoff" all="Alle" options={Object.entries(FUELS).map(([k, [n]]) => [k, n])} value={fu} onChange={setFu} />
           <Choice label="Periode" options={[[30, "30 dager"], [90, "90 dager"], [0, "Alt"]]} value={range} onChange={setRange} />
         </div>
-        <p className="fotnote">Loggen starter {dateY(t.dates[0])}. Dager uten fullstendig innhenting er grå, ikke null.</p>
+        <p className="fotnote">Fra {dateY(t.dates[0])} Grå dager mangler data.</p>
         <div className="grafer">
           <TimeChart title="Biler til salgs" labels={dates.map(date)} longLabels={dates.map(dateY)} series={[{ id: "n", label: "Til salgs", color: "var(--s1)", values: pick("n") }]} format={v => num(v)} gapLabel="ingen data" />
           {line("Nye annonser per uke", "new")}
-          {line("Annonser borte per uke", "gone", "Solgt, tatt ned eller utløpt. Finn oppgir ikke hvilken.")}
+          {line("Annonser borte per uke", "gone", "Solgt, tatt ned eller utløpt.")}
           {line("Satt ned i pris per uke", "cuts")}
         </div></>}
-      <header className="seksjon-topp seksjon"><h2>Hva det koster å kjøre</h2></header>
+      <header className="seksjon-topp seksjon"><h2>Drivstoff og strøm</h2></header>
       <div className="grafer">
-        <TimeChart title="Pumpepriser" note="Kroner per liter, landssnitt per måned, SSB tabell 09654." labels={months.map(m => m.slice(0, 4))} longLabels={months.map(month)} series={[{ id: "b", label: "Bensin", color: "var(--s2)", values: at("bensin") }, { id: "d", label: "Diesel", color: "var(--s3)", values: at("diesel") }]} format={(v, ax) => (ax ? num(v) : `${dec(v)} kr/l`)} />
-        <TimeChart title="Strømpris" note="Spotpris per måned uten mva og nettleie, før strømstøtte." labels={pm.map(month)} series={power.map((z, i) => ({ id: z.name, label: z.name, color: `var(--s${i + 1})`, values: pm.map(m => z.monthly.find(x => x[0] === m)?.[1] ?? null) }))} format={(v, ax) => (ax ? dec(v, 1) : `${dec(v)} kr/kWh`)} zero />
+        <TimeChart title="Pumpepriser" note="Kr per liter, landssnitt. SSB 09654." labels={months.map(m => m.slice(0, 4))} longLabels={months.map(month)} series={[{ id: "b", label: "Bensin", color: "var(--s2)", values: at("bensin") }, { id: "d", label: "Diesel", color: "var(--s3)", values: at("diesel") }]} format={(v, ax) => (ax ? num(v) : `${dec(v)} kr/l`)} />
+        <TimeChart title="Strømpris" note="Spotpris uten mva, nettleie og strømstøtte." labels={pm.map(month)} series={power.map((z, i) => ({ id: z.name, label: z.name, color: `var(--s${i + 1})`, values: pm.map(m => z.monthly.find(x => x[0] === m)?.[1] ?? null) }))} format={(v, ax) => (ax ? dec(v, 1) : `${dec(v)} kr/kWh`)} zero />
       </div>
-      {last && <section className="seksjon"><header className="seksjon-topp"><h2>Bilene på veien</h2></header>
-        <p>Personbiler registrert i de ti fylkene ved utgangen av {last[0]}: {num(sum)}.</p>
+      {last && <section className="seksjon"><header className="seksjon-topp"><h2>Bilbestand</h2></header>
+        <p>{num(sum)} personbiler i de ti fylkene ved utgangen av {last[0]}. SSB 07849.</p>
         <div className="rulle"><table className="tabell"><thead><tr><th>Drivstoff</th><th className="h">Antall</th><th className="h">Andel {last[0]}</th>{first !== last && <th className="h">Andel {first[0]}</th>}</tr></thead>
-          <tbody>{FLEET.filter(([k]) => last[1][k] != null).map(([k, n, farge]) => <tr key={k}><td>{n}</td><td className="h soyle"><i style={{ width: `${(last[1][k] / sum) * 100}%`, background: farge }} /><span>{num(last[1][k])}</span></td><td className="h">{pctAbs(last[1][k] / sum, 1)}</td>{first !== last && <td className="h">{pctAbs(first[1][k] / sum0, 1)}</td>}</tr>)}</tbody></table></div>
-        <p className="fotnote">SSB tabell 07849.</p></section>}
+          <tbody>{FLEET.filter(([k]) => last[1][k] != null).map(([k, n, farge]) => <tr key={k}><td>{n}</td><td className="h soyle"><i style={{ width: `${(last[1][k] / sum) * 100}%`, background: farge }} /><span>{num(last[1][k])}</span></td><td className="h">{pctAbs(last[1][k] / sum, 1)}</td>{first !== last && <td className="h">{pctAbs(first[1][k] / sum0, 1)}</td>}</tr>)}</tbody></table></div></section>}
     </div>
   );
 }

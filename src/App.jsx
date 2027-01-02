@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppCtx, useData } from "./lib/data.js";
-import { compareStore, filtersStore, notesStore, savedStore, settingsStore, sharedStore, useStore, votesStore } from "./lib/store.js";
-import { dateY, num } from "./lib/format.js";
+import { NO_FILTER, baseStore, compareStore, filtersStore, hiddenStore, notesStore, savedStore, searchesStore, settingsStore, sharedStore, useStore, votesStore } from "./lib/store.js";
+import { changes, isHidden, markSeen, searchKey, snapshot, track, unseen } from "./lib/folg.js";
+import { matches } from "./lib/logic.js";
+import { dateY, num, today } from "./lib/format.js";
 import { SYNC_URL } from "./config.js";
 import { pull, push, validCode } from "./lib/shared.js";
 import { bilder } from "./components/ui.jsx";
@@ -39,6 +41,11 @@ export default function App() {
   const [votes, setVotes] = useStore(votesStore);
   const [shared, setShared] = useStore(sharedStore);
   const [compare, setCompare] = useStore(compareStore);
+  const [searches, setSearches] = useStore(searchesStore);
+  const [hidden, setHidden] = useStore(hiddenStore);
+  const [base, setBase] = useStore(baseStore);
+  const [onlyNews, setOnlyNews] = useState(false);
+  const [toast, setToast] = useState(null);
   const [partner, setPartner] = useState(null);
   const [syncState, setSyncState] = useState("");
   const [ready, setReady] = useState(""); // koden der egen side av listen er hentet, så vi aldri skriver over den med en tom
@@ -85,11 +92,33 @@ export default function App() {
   const go = useCallback(t => { window.location.hash = t; }, []);
   const open = useCallback(x => { window.location.hash = `${readHash().tab}/${x}`; }, []);
   const close = useCallback(() => { window.location.hash = readHash().tab; }, []);
-  const toggleSaved = useCallback(x => setSaved(l => (l.includes(x) ? l.filter(y => y !== x) : [x, ...l])), [setSaved]);
+  // En lagret bil er aldri skjult, og en skjult bil er aldri lagret
+  const toggleSaved = useCallback(x => { setSaved(l => (l.includes(x) ? l.filter(y => y !== x) : [x, ...l])); setHidden(l => l.filter(y => y !== x)); }, [setSaved, setHidden]);
+  const unhide = useCallback(c => { const ids = [c.id, ...(c.also || [])]; setHidden(l => l.filter(y => !ids.includes(y))); setToast(null); }, [setHidden]);
+  const hide = useCallback(c => { setHidden(l => [c.id, ...l.filter(y => y !== c.id)]); setToast({ text: `${c.name} er skjult`, undo: () => unhide(c) }); }, [setHidden, unhide]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 8000); return () => clearTimeout(t); }, [toast]);
   // En bil med flere annonser finnes på alle finnkodene sine
   const byId = useMemo(() => new Map([...(d.gone || []).map(c => [c.id, c]), ...(d.cars || []).flatMap(c => [...c.also.map(x => [x, c]), [c.id, c]])]), [d.cars, d.gone]);
 
-  const ctx = { ...d, tab, filters, setFilters, saved, toggleSaved, notes, setNotes, votes, setVote, shared, setShared, partner, syncState, compare, setCompare, byId, go, open, close, theme, setSettingsOpen, setProfileOpen };
+  // Skjulte biler er borte fra lister og kart, men teller fortsatt som lignende biler og i markedstallene
+  const shown = useMemo(() => { if (!d.cars || !hidden.length) return d.cars; const h = new Set(hidden); return d.cars.filter(c => !isHidden(c, h)); }, [d.cars, hidden]);
+  useEffect(() => { if (d.cars) setBase(b => track(b, saved, byId)); }, [d.cars, saved, byId, setBase]);
+  const nMoved = useMemo(() => (d.cars ? unseen(base, byId).length : 0), [d.cars, base, byId]);
+  const seeSaved = useCallback(() => setBase(b => markSeen(b, byId)), [byId, setBase]);
+
+  const hits = useCallback(f => d.cars.filter(c => matches(c, f, today())), [d.cars]);
+  const saveSearch = useCallback(f => setSearches(l => [{ key: searchKey(f), f, seen: snapshot(hits(f)), at: today(), news: null }, ...l.filter(s => s.key !== searchKey(f))]), [hits, setSearches]);
+  const dropSearch = useCallback(key => setSearches(l => l.filter(s => s.key !== key)), [setSearches]);
+  // Nyhetene blir liggende på søket til det kommer nye, så de tåler at siden lastes på nytt
+  const openSearch = useCallback(s => {
+    const f = { ...NO_FILTER, ...s.f }, all = hits(f), h = new Set(hidden), ids = changes(all.filter(c => !isHidden(c, h)), s.seen), any = Object.keys(ids).length > 0;
+    setSearches(l => l.map(x => (x.key === s.key ? { ...x, seen: snapshot(all), at: today(), news: any ? { since: x.at, ids } : x.news } : x)));
+    setOnlyNews(any);
+    setFilters(f);
+    window.location.hash = "biler";
+  }, [hits, hidden, setSearches, setFilters]);
+
+  const ctx = { ...d, shown, hidden, hide, unhide, base, seeSaved, searches, saveSearch, dropSearch, openSearch, onlyNews, setOnlyNews, tab, filters, setFilters, saved, toggleSaved, notes, setNotes, votes, setVote, shared, setShared, partner, syncState, compare, setCompare, byId, go, open, close, theme, setSettingsOpen, setProfileOpen };
   const ref = useRef(ctx);
   ref.current = ctx;
   ctx.getCtx = useCallback(() => ref.current, []);
@@ -102,7 +131,7 @@ export default function App() {
       <a className="hopp" href="#innhold" onClick={e => { e.preventDefault(); document.getElementById("innhold").focus(); }}>Hopp til innholdet</a>
       <header className={`topp ${front ? "over-bilde" : ""}`}>
         <a className="ordmerke" href="#forside">Bilscreener <span>Sør-Norge</span></a>
-        <nav aria-label="Faner">{TABS.map(([t, n]) => <a key={t} href={`#${t}`} aria-current={navTab === t ? "page" : undefined}>{n}{t === "lagret" && saved.length > 0 && <sup>{saved.length}</sup>}</a>)}</nav>
+        <nav aria-label="Faner">{TABS.map(([t, n]) => <a key={t} href={`#${t}`} aria-current={navTab === t ? "page" : undefined}>{n}{t === "lagret" && saved.length > 0 && <sup>{saved.length}</sup>}{t === "lagret" && nMoved > 0 && <span className="endret">{num(nMoved)} endret</span>}</a>)}</nav>
         <div className="topp-valg"><button type="button" onClick={() => setChat(c => !c)} aria-expanded={chat}>Spør</button><button type="button" aria-label={theme === "dark" ? "Bytt til lyst" : "Bytt til mørkt"} onClick={() => setSettings(s => ({ ...s, theme: theme === "dark" ? "light" : "dark" }))}>{theme === "dark" ? "Lyst" : "Mørkt"}</button></div>
       </header>
       <main id="innhold" tabIndex={-1}>
@@ -111,11 +140,12 @@ export default function App() {
           : <View key={tab === "kart" ? "biler" : tab} map={tab === "kart"} />}
       </main>
       <footer className="bunn">
-        <p>{d.meta && <>Oppdatert {dateY(d.meta.updated)}. {num(d.meta.count)} biler til salgs, {num(d.meta.read)} med lest annonseside.{d.meta.stale && ` Siste innhenting var ikke fullstendig for ${d.meta.failed.join(", ")}.`}</>}</p>
-        <p>Prisene er annonsepriser fra Finn, ikke salgspriser. Drivstoffpriser og bilbestand fra SSB, strømpriser fra hvakosterstrommen.no, kart fra OpenStreetMap. Sjekk bilen på verksted og i Statens vegvesen før du kjøper.</p>
+        <p>{d.meta && <>Oppdatert {dateY(d.meta.updated)}. {num(d.meta.count)} biler til salgs, {num(d.meta.read)} annonser lest.{d.meta.stale && ` Siste innhenting var ikke fullstendig for ${d.meta.failed.join(", ")}.`}</>}</p>
+        <p>Annonsepriser fra Finn, ikke salgspriser. Andre kilder: SSB, hvakosterstrommen.no og OpenStreetMap.</p>
         <details><summary>Bilder</summary><ul>{Object.entries(bilder).map(([k, b]) => <li key={k}><a href={b.page} target="_blank" rel="noreferrer">{b.alt}</a>, {b.credit}, {b.license}</li>)}</ul></details>
         <div className="knapper"><button type="button" className="lenke" onClick={() => setProfileOpen(true)}>Kjøreprofil</button><button type="button" className="lenke" onClick={() => setSettingsOpen(true)}>Innstillinger</button></div>
       </footer>
+      {toast && <div className="toast" role="status">{toast.text}<button type="button" onClick={toast.undo}>Angre</button></div>}
       {car && <Detail key={car.id} c={car} />}
       {invite && SYNC_URL && invite !== code && <Join code={invite} onDone={() => go("lagret")} />}
       {chat && <Chat onClose={() => setChat(false)} />}

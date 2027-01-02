@@ -3,6 +3,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useApp } from "../lib/data.js";
 import { EX, FUEL, GEAR, LEVEL, finnUrl, imgUrl, lastCut } from "../lib/logic.js";
+import { priceMove } from "../lib/folg.js";
 import { date, km, kr, pct, pctAbs } from "../lib/format.js";
 
 export const bilder = Object.values(import.meta.glob("../bilder.json", { eager: true, import: "default" }))[0] || {};
@@ -27,9 +28,9 @@ export function Photo({ id, className = "", eager = false, credit = true }) {
 
 export function Level({ c, short = false }) {
   const { level } = c;
-  if (c.ex) return <span className="nivaa ukjent">{EX[c.ex]}, ikke sammenlignet</span>;
+  if (c.ex) return <span className="nivaa ukjent">{EX[c.ex]}</span>;
   if (level?.sus) return <span className="nivaa advarsel">Uvanlig lav pris</span>;
-  if (!level?.lvl) return <span className="nivaa ukjent">{level?.n ? `Bare ${level.n} å sammenligne med` : "Ingen å sammenligne med"}</span>;
+  if (!level?.lvl) return <span className="nivaa ukjent">{level?.n ? `Bare ${level.n} lignende` : "Ingen lignende"}</span>;
   return <span className={`nivaa ${level.lvl}`}>{LEVEL[level.lvl]}{!short && <small>{level.lvl === "normal" ? ` ${pct(level.diff)}` : ` ${pctAbs(level.diff)} ${level.diff < 0 ? "under" : "over"}`}</small>}</span>;
 }
 
@@ -41,6 +42,21 @@ export function SaveButton({ id, text = false }) {
   return <button type="button" className={text ? "knapp lys" : "lagre"} aria-pressed={on} aria-label={on ? "Fjern fra lagret" : "Lagre bilen"} onClick={e => { e.stopPropagation(); toggleSaved(id); }}><Heart on={on} />{text && (on ? "Lagret" : "Lagre")}</button>;
 }
 
+/** Skjuler bilen fra lister og kart. Lagrede biler kan ikke skjules. */
+export function HideButton({ c, text = false, after }) {
+  const { saved, hidden, hide, unhide } = useApp();
+  const ids = [c.id, ...(c.also || [])];
+  if (c.status || ids.some(x => saved.includes(x))) return null;
+  const off = ids.some(x => hidden.includes(x));
+  return <button type="button" className={text ? "knapp lys" : off ? "skjul av" : "skjul"} title={off ? "Vis igjen" : "Skjul"} aria-label={off ? `Vis ${c.name} igjen` : `Skjul ${c.name}`} onClick={() => { if (off) unhide(c); else { hide(c); after?.(); } }}>{text || off ? (off ? "Vis igjen" : "Skjul") : "×"}</button>;
+}
+
+/** Prisendring siden bilen ble lagret. */
+export function Moved({ c }) {
+  const { base } = useApp(), m = priceMove(c, base);
+  return m && <p className={`kutt ${m.diff > 0 ? "opp" : ""}`}>{m.text}</p>;
+}
+
 export function CarImg({ c }) {
   const src = imgUrl(c);
   return src ? <img src={src} alt={`${c.name} ${c.y}`} loading="lazy" onError={e => { e.currentTarget.style.visibility = "hidden"; }} /> : <span className="uten-bilde">Uten bilde</span>;
@@ -49,17 +65,18 @@ export function CarImg({ c }) {
 export const facts = c => [c.y, km(c.km), c.fu !== "A" && FUEL[c.fu], GEAR[c.g]].filter(Boolean).join(" · ");
 export const place = c => (!c.loc || c.loc === c.fy ? c.fy : `${c.loc}, ${c.fy}`);
 
-export function CarCard({ c, no }) {
-  const { open } = useApp();
-  const cut = lastCut(c);
+export function CarCard({ c, no, tag }) {
+  const { open, base } = useApp();
+  const cut = lastCut(c), moved = priceMove(c, base);
   return (
     <li className="kort">
-      <div className="kort-bilde"><button type="button" className="flate" tabIndex={-1} aria-hidden="true" onClick={() => open(c.id)}><CarImg c={c} /></button><SaveButton id={c.id} /></div>
+      <div className="kort-bilde"><button type="button" className="flate" tabIndex={-1} aria-hidden="true" onClick={() => open(c.id)}><CarImg c={c} /></button><SaveButton id={c.id} /><HideButton c={c} />{tag && <span className="ny">{tag}</span>}</div>
       <p className="kort-meta">{no != null && <b>{String(no).padStart(2, "0")}</b>}<span>{place(c)}</span><Level c={c} short /></p>
       <h3><button type="button" onClick={() => open(c.id)}>{c.name}</button></h3>
       <p className="kort-fakta">{facts(c)}</p>
-      <p className="kort-pris"><strong>{kr(c.p)}</strong>{c.level?.med && !c.level.sus && <span>lignende koster {kr(c.level.med)}</span>}</p>
-      {cut && <p className="kutt">Satt ned {pctAbs(cut.drop, 1)} {date(cut.date)}</p>}
+      <p className="kort-pris"><strong>{kr(c.p)}</strong>{c.level?.med && !c.level.sus && <span>lignende {kr(c.level.med)}</span>}</p>
+      <Moved c={c} />
+      {cut && !moved && <p className="kutt">Satt ned {pctAbs(cut.drop, 1)} {date(cut.date)}</p>}
       {c.relist && <p className="kutt varslet">Lagt ut på nytt</p>}
     </li>
   );
